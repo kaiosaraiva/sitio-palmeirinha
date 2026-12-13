@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function cfgPath() { return /databases/$(db)/documents/sistema/config; }
+    function userPath() { return /databases/$(db)/documents/usuarios/$(request.auth.uid); }
+    function ativo() { return request.auth != null && exists(userPath()) && get(userPath()).data.ativo == true; }
+    function campo() { return ativo() && get(userPath()).data.perfil == 'campo'; }
+    function isDono() { return request.auth != null && exists(cfgPath()) && get(cfgPath()).data.dono == request.auth.uid; }
+
+    match /sistema/config {
+      allow get: if true;
+      allow create: if request.auth != null
+        && request.resource.data.dono == request.auth.uid
+        && request.resource.data.gestao == [request.auth.uid];
+      allow update: if isDono()
+        && request.resource.data.dono == resource.data.dono
+        && request.resource.data.gestao.size() <= 3;
+    }
+    match /usuarios/{id} {
+      allow get: if request.auth != null && (request.auth.uid == id || isDono());
+      allow list: if isDono();
+      allow create, update: if request.auth != null
+        && (isDono() || (request.auth.uid == id && !exists(cfgPath()) && getAfter(cfgPath()).data.dono == id))
+        && request.resource.data.perfil in ['campo', 'gestao']
+        && (request.resource.data.perfil == 'campo' || request.resource.data.ativo == false
+            || id in getAfter(cfgPath()).data.gestao);
+    }
+    match /lancamentos/{id} { allow read, write: if campo(); }
+    match /estados/{id}     { allow read, write: if campo(); }
+    match /dias/{id}        { allow read: if ativo(); allow write: if campo(); }
+    match /peixes/{id}      { allow read, write: if ativo(); }
+    match /eventos/{id}     { allow read, write: if ativo(); }
+  }
+}
