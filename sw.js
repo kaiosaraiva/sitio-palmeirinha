@@ -1,6 +1,6 @@
 // A cada versão nova, mude o número aqui e em app.js.
-const V = 'sitio-1.0.0';
-const ARQ = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'manifest.json', 'icone-192.png', 'icone-512.png'];
+const V = 'sitio-1.1.0';
+const ARQ = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'config.js', 'manifest.json', 'icone-a-192.png', 'icone-a-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(ARQ.map(u => new Request(u, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('message', e => { if (e.data === 'atualizar') skipWaiting(); });

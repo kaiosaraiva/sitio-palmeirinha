@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.0.0';
+const VERSAO = '1.1.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -31,6 +31,64 @@ const linha = (titulo, sub, ...dir) => h('div', { className: 'item' }, h('div', 
 const tabela = (cab, linhas) => h('div', { className: 'scroll' }, h('table', {}, h('tr', {}, cab.map(c => h('th', { textContent: c }))), linhas.map(l => h('tr', {}, l.map(c => h('td', { textContent: c }))))));
 const campoTxt = (rotulo, props) => { const i = h('input', props); return [h('label', {}, rotulo, i), i]; };
 const escolha = (rotulo, opcoes, valor) => { const s = h('select', {}, opcoes.map(([v, t]) => h('option', { value: v, textContent: t }))); if (valor != null) s.value = valor; return [h('label', {}, rotulo, s), s]; };
+
+// pagamentos de um lançamento (pode ter sido pago em partes)
+const pags = x => x.pags || (x.pagoEm ? [{ data: x.pagoEm, valor: x.valor }] : []);
+const falta = x => cent(x.valor - soma(pags(x)));
+const eventosPagos = lista => lista.flatMap(x => pags(x).map(p => ({ ...x, valor: p.valor, pagoEm: p.data })));
+const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function quaseIgual(a, b) { // no máximo uma letra de diferença
+  if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  const c = a.length > b.length ? 1 : 0, d = b.length > a.length ? 1 : 0, e = a.length === b.length ? 1 : 0;
+  return a.slice(i + c + e) === b.slice(i + d + e);
+}
+function devedores(lista) {
+  const m = new Map();
+  for (const x of lista) if (venda(x) && falta(x) > 0) {
+    const k = semAcento(x.desc);
+    if (!m.has(k)) m.set(k, { nome: x.desc || 'Sem nome', compras: [] });
+    m.get(k).compras.push(x);
+  }
+  return [...m.values()].map(p => ({ ...p, total: cent(p.compras.reduce((s, x) => s + falta(x), 0)), compras: p.compras.sort((a, b) => a.data.localeCompare(b.data)) })).sort((a, b) => b.total - a.total);
+}
+const nomesConhecidos = () => [...new Map(D.lancamentos.filter(x => venda(x) && x.desc).map(x => [semAcento(x.desc), x.desc])).values()];
+
+// quadradinhos dos peixes (desenhos próprios)
+const desenhoPeixe = tipo => {
+  const olho = '<circle cx="17" cy="29" r="2.6" fill="#111"/>';
+  const corpo = {
+    'Tilápia': '<path d="M8 32C18 12 40 14 49 28L60 19V45L49 36C40 50 18 52 8 32Z" fill="#9aa9ad"/><path d="M24 20L22 45M32 19L31 47M40 23L40 43" stroke="#5d6f75" stroke-width="3"/><path d="M22 18Q34 8 45 24" fill="#c76b5b"/>',
+    'Tambaqui': '<path d="M7 31C16 7 42 9 50 27L61 17V47L50 37C42 57 15 56 7 31Z" fill="#6f7f3a"/><path d="M8 34C18 58 42 55 50 37C36 42 20 42 8 34Z" fill="#23271c"/>',
+    'Surubim': '<path d="M3 33C10 21 36 22 50 29L61 21V43L50 36C36 44 12 45 3 33Z" fill="#a8a9a0"/><g fill="#33352f"><circle cx="25" cy="29" r="2.4"/><circle cx="33" cy="33" r="2.4"/><circle cx="41" cy="30" r="2.4"/><circle cx="31" cy="26" r="1.8"/><circle cx="45" cy="35" r="1.8"/></g><path d="M6 35Q8 48 22 51M9 37Q16 46 28 46" stroke="#55574f" stroke-width="1.6" fill="none"/>',
+    'Panga': '<path d="M5 32C14 20 36 21 50 29L61 19V45L50 35C36 45 16 45 5 32Z" fill="#7f9db5"/><path d="M6 34C20 45 36 42 50 35C34 36 20 37 6 34Z" fill="#e3edf2"/><path d="M28 22L34 11L38 24" fill="#5b7c96"/><path d="M7 34Q9 45 18 48" stroke="#41576a" stroke-width="1.6" fill="none"/>',
+    'Sortidos': '<path d="M6 20c7-9 18-8 23 0l7-5v14l-7-5c-5 8-16 9-23-4Z" fill="#c08457"/><path d="M28 40c7-9 18-8 23 0l7-5v14l-7-5c-5 8-16 9-23-4Z" fill="#9a6a45"/><circle cx="13" cy="19" r="2" fill="#111"/><circle cx="35" cy="39" r="2" fill="#111"/>'
+  };
+  const s = h('span', { className: 'desenho' });
+  s.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true">' + (corpo[tipo] ? corpo[tipo] + (tipo === 'Sortidos' ? '' : olho) : '<circle cx="32" cy="32" r="26" fill="#8a5a3b"/><path d="M32 20v24M20 32h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>') + '</svg>';
+  return s;
+};
+const PADRAO = ['Tilápia', 'Tambaqui', 'Surubim', 'Panga', 'Outro'];
+const icone = nome => PADRAO.find(p => semAcento(p) === semAcento(nome)) || (nome === 'Sortidos' ? 'Sortidos' : 'Outro');
+
+// gráfico de linhas
+function grafico(rotulos, series) {
+  const W = 320, H = 170, L = 46, T = 10, B = 24, NS = 'http://www.w3.org/2000/svg';
+  const vals = series.flatMap(s => s.v), max = Math.max(0, ...vals) || 1, min = Math.min(0, ...vals);
+  const x = i => L + (rotulos.length < 2 ? 0 : i * (W - L - 12) / (rotulos.length - 1)), y = v => T + (max - v) * (H - T - B) / (max - min);
+  const el = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': series.map(s => s.n).join(' e ') });
+  const curtoR = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(Math.round(v));
+  for (const v of [...new Set([max, 0, min])]) svg.append(el('line', { x1: L, x2: W - 8, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': v ? 1 : 2 }), el('text', { x: L - 5, y: y(v) + 3, 'text-anchor': 'end', 'font-size': 9, fill: 'var(--mut)' }, curtoR(v)));
+  const toque = h('div', { className: 'mut', textContent: 'Toque num ponto para ver os valores.' });
+  rotulos.forEach((r, i) => svg.append(el('text', { x: x(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === rotulos.length - 1 ? 'end' : 'middle', 'font-size': rotulos.length > 8 ? 8 : 9, fill: 'var(--mut)' }, r.split(' a ')[0])));
+  for (const s of series) {
+    svg.append(el('polyline', { points: s.v.map((v, i) => x(i) + ',' + y(v)).join(' '), fill: 'none', stroke: s.cor, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+    s.v.forEach((v, i) => svg.append(el('circle', { cx: x(i), cy: y(v), r: 3.5, fill: s.corPonto ? s.corPonto(v) : s.cor })));
+  }
+  rotulos.forEach((r, i) => { const a = el('rect', { x: x(i) - 11, y: 0, width: 22, height: H, fill: 'transparent' }); a.addEventListener('click', () => toque.textContent = r + ' · ' + series.map(s => s.n + ' ' + R(s.v[i])).join(' · ')); svg.append(a); });
+  return [svg, toque];
+}
 
 /* ---------- preferências do aparelho ---------- */
 let pref = { tema: 'auto', texto: '100', tela: false };
@@ -72,18 +130,19 @@ const entre = (a, i, f, c = 'data') => a.filter(x => x[c] && x[c] >= i && x[c] <
 const estado = d => D.estados.find(x => x.id === d)?.status || 'novo';
 // O acerto usa só dinheiro que entrou ou saiu (pagoEm). Fiado fica de fora até ser pago.
 function acerto(i) {
-  const pagos = entre(itens(), i, mais(i, 6), 'pagoEm'), v = soma(pagos.filter(venda)), g = soma(pagos.filter(x => !venda(x)));
+  const pagos = entre(eventosPagos(itens()), i, mais(i, 6), 'pagoEm'), v = soma(pagos.filter(venda)), g = soma(pagos.filter(x => !venda(x)));
   return { v, g, r: cent(v - g) };
 }
 function cardAcerto() {
-  const { v, g, r } = acerto(ini), todos = itens(), fim = mais(ini, 6);
+  const { v, g, r } = acerto(ini), todos = itens(), ev = eventosPagos(todos), fim = mais(ini, 6);
   const quem = r > 0 ? 'Campo repassa para Gestão' : r < 0 ? 'Gestão cobre o prejuízo' : 'Ninguém repassa nada';
   const c = card(h('h2', { textContent: 'Acerto · ' + curto(ini) + ' a ' + curto(fim) }),
     linha('Vendas recebidas', null, h('b', { className: 'in', textContent: R(v) })),
     linha('Gastos pagos', null, h('b', { className: 'out', textContent: R(g) })),
     h('div', { className: 'mut', textContent: quem }), h('div', { className: 'big ' + (r < 0 ? 'out' : 'in'), textContent: R(Math.abs(r)) }),
-    tabela(['Dia', 'Recebido', 'Pago'], DS.map((n, k) => { const d = mais(ini, k), p = todos.filter(x => x.pagoEm === d); return [n + ' ' + curto(d), R(soma(p.filter(venda))), R(soma(p.filter(x => !venda(x))))]; })),
-    linha('Fiado a receber (fora do acerto)', null, h('b', { textContent: R(soma(todos.filter(x => venda(x) && !x.pagoEm))) })));
+    tabela(['Dia', 'Recebido', 'Pago'], DS.map((n, k) => { const d = mais(ini, k), p = ev.filter(x => x.pagoEm === d); return [n + ' ' + curto(d), R(soma(p.filter(venda))), R(soma(p.filter(x => !venda(x))))]; })),
+    linha('Sortidos vendidos na semana', null, h('b', { textContent: R(soma(entre(todos, ini, fim).filter(x => x.peixe === 'Sortidos'))) })),
+    linha('Fiado a receber (fora do acerto)', null, h('b', { textContent: R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))) })));
   const abertos = campo() ? D.estados.filter(e => e.status === 'aberto' && e.id >= ini && e.id <= fim) : D.dias.filter(d => d.emCorrecao && d.id >= ini && d.id <= fim);
   if (abertos.length) c.append(h('div', { className: 'out', textContent: (campo() ? 'Falta fechar: ' : 'Em correção: ') + abertos.map(x => curto(x.id)).join(', ') }));
   return c;
@@ -94,18 +153,29 @@ function muda(n) { ini = mais(ini, n); dia = hoje() >= ini && hoje() <= mais(ini
 // refaz a cópia do dia que a Gestão enxerga
 const copiar = (d, lista) => store.gravar('dias', d, { itens: lista.filter(x => x.data === d).map(({ id, ...x }) => ({ ...x, id })), fechadoEm: new Date().toISOString(), reaberto: !!D.dias.find(x => x.id === d)?.reaberto, emCorrecao: false });
 
+async function receber(compras, valor) {
+  let resto = cent(valor), lista = D.lancamentos;
+  const dias = new Set();
+  for (const x of compras) {
+    const v = cent(Math.min(resto, falta(x)));
+    if (v <= 0) continue;
+    resto = cent(resto - v);
+    const { id, ...d } = x, novo = { ...d, pags: [...pags(x), { data: hoje(), valor: v }] };
+    novo.pagoEm = falta(novo) <= 0 ? hoje() : null;
+    await store.gravar('lancamentos', id, novo);
+    lista = lista.map(l => l.id === id ? { ...novo, id } : l);
+    if (estado(x.data) === 'fechado') dias.add(x.data);
+  }
+  for (const d of dias) await copiar(d, lista);
+}
 function itemLanc(x, editavel) {
   const dir = [h('b', { className: venda(x) ? 'in' : 'out', textContent: (venda(x) ? '+ ' : '− ') + R(x.valor) })];
   if (editavel) {
     dir.push(h('br'));
-    if (!x.pagoEm) dir.push(botao(venda(x) ? 'Recebi' : 'Paguei', () => tentar(async () => {
-      const { id, ...d } = x, novo = { ...d, pagoEm: hoje() };
-      await store.gravar('lancamentos', id, novo);
-      if (estado(x.data) === 'fechado') await copiar(x.data, D.lancamentos.map(l => l.id === id ? { ...novo, id } : l));
-    }, 'Marcado. Entra no acerto desta semana.')));
+    if (falta(x) > 0) dir.push(botao(venda(x) ? 'PG' : 'Paguei', () => tentar(() => receber([x], falta(x)), 'Marcado. Entra no acerto desta semana.')));
     if (estado(x.data) === 'aberto') { let ok = false; dir.push(botao('Excluir', e => { if (!ok) { ok = true; e.target.textContent = 'Confirmar'; } else tentar(() => store.apagar('lancamentos', x.id)); })); }
   }
-  return linha(x.peixe ? x.peixe : TIPO[x.tipo], [curto(x.data), x.desc, x.kg ? x.kg.toLocaleString('pt-BR') + ' kg × ' + R(x.preco) : '', x.promo ? 'promoção' : '', x.pagoEm ? (x.pagoEm !== x.data ? 'pago em ' + curto(x.pagoEm) : '') : 'pendente'].filter(Boolean).join(' · '), ...dir);
+  return linha(x.peixe ? x.peixe : TIPO[x.tipo], [curto(x.data), x.desc, x.kg ? x.kg.toLocaleString('pt-BR') + ' kg × ' + R(x.preco) : '', x.promo ? 'promoção' : '', falta(x) > 0 ? (venda(x) ? 'fiado' : 'pendente') + (pags(x).length ? ', falta ' + R(falta(x)) : '') : (x.pagoEm !== x.data ? 'pago em ' + curto(x.pagoEm) : '')].filter(Boolean).join(' · '), ...dir);
 }
 
 /* ---------- telas do Campo ---------- */
@@ -124,9 +194,9 @@ function telaDia() {
   if (st === 'aberto') out.push(h('div', { className: 'row' }, botao('Venda de peixe', () => { modo = 'venda'; desenhar(); }, { ariaPressed: String(modo === 'venda') }), botao('Serviços e despesas', () => { modo = 'gasto'; desenhar(); }, { ariaPressed: String(modo === 'gasto') })), modo === 'venda' ? formVenda() : formGasto());
   if (st === 'aberto' && modo === 'venda') out.push(cardPeixes());
   const doDia = D.lancamentos.filter(x => x.data === dia);
-  out.push(card(h('h2', { textContent: 'Lançamentos do dia' }), doDia.length ? doDia.map(x => itemLanc(x, true)) : h('div', { className: 'mut', textContent: 'Nenhum lançamento.' })));
-  const pend = D.lancamentos.filter(x => !x.pagoEm && x.data !== dia);
-  if (pend.length) out.push(card(h('h2', { textContent: 'Pendentes de outros dias' }), pend.map(x => itemLanc(x, true))));
+  out.push(card(h('h2', { textContent: 'Lançamentos do dia' }), linha('Sortidos do dia', null, h('b', { textContent: R(soma(doDia.filter(x => x.peixe === 'Sortidos'))) })), doDia.length ? doDia.map(x => itemLanc(x, true)) : h('div', { className: 'mut', textContent: 'Nenhum lançamento.' })));
+  const pend = D.lancamentos.filter(x => !venda(x) && !x.pagoEm && x.data !== dia);
+  if (pend.length) out.push(card(h('h2', { textContent: 'Gastos pendentes de outros dias' }), pend.map(x => itemLanc(x, true))));
   return out;
 }
 const situacao = () => escolha('Situação', [['1', 'Pago'], ['0', 'Pendente (fiado)']]);
@@ -135,15 +205,38 @@ async function lancar(form, dados) {
   const d = dia;
   if (!await tentar(() => store.gravar('lancamentos', null, { ...dados, data: d }), 'Lançado. Vai para a Gestão quando fechar o dia.')) form.querySelector('button.p').disabled = false;
 }
+let sortido = false;
 function formVenda() {
-  if (!D.peixes.length) return card(h('div', { textContent: 'Cadastre o primeiro peixe abaixo para lançar vendas.' }));
+  const troca = h('div', { className: 'row' }, botao('Peixe', () => { sortido = false; desenhar(true); }, { ariaPressed: String(!sortido) }), botao('Sortidos', () => { sortido = true; desenhar(true); }, { ariaPressed: String(sortido) }));
+  if (!sortido && !D.peixes.length) return card(troca, h('div', { textContent: 'Adicione o primeiro peixe abaixo para lançar vendas.' }));
   const [lp, peixe] = escolha('Peixe', D.peixes.map(p => [p.id, p.nome])), [lt, tab] = escolha('Preço', [['normal', 'Normal'], ['promo', 'Promocional']]);
-  const [lk, kg] = campoTxt('Quilos', { id: 'kg', inputMode: 'decimal' }), [lc, comp] = campoTxt('Comprador', { id: 'comp', maxLength: 80 }), [ls, pago] = situacao();
-  const total = h('div', { className: 'big' });
+  const [lk, kg] = campoTxt('Quilos', { id: 'kg', inputMode: 'decimal' }), [lv, valor] = campoTxt('Valor (R$)', { id: 'vs', inputMode: 'decimal' });
+  const [ls, pago] = escolha('Pagamento', [['1', 'PG (pago)'], ['0', 'Fiado']]);
+  const [lc, comp] = campoTxt('Nome de quem comprou', { id: 'comp', maxLength: 80, autocomplete: 'off' });
+  const total = h('div', { className: 'big' }), sug = h('div', { className: 'chips' }), pergunta = h('div', { className: 'pergunta' });
+  let outraPessoa = '';
   const atual = () => { const p = D.peixes.find(x => x.id === peixe.value); return { p, promo: tab.value === 'promo' && !!p.promo, preco: tab.value === 'promo' && p.promo ? p.promo : p.normal }; };
-  const f = h('form', { id: 'fvenda' }, h('div', { className: 'row' }, lp, lt), lk, lc, ls, total, h('button', { className: 'p', textContent: 'Lançar venda' }));
-  f.oninput = () => { const a = atual(); total.textContent = R(a.preco) + '/kg · ' + R(num(kg.value) * a.preco); };
-  f.onsubmit = e => { e.preventDefault(); const a = atual(), q = num(kg.value); if (!q) return alerta('Preencha os quilos.'); lancar(f, { tipo: 'peixe', peixe: a.p.nome, preco: a.preco, promo: a.promo, kg: q, valor: cent(q * a.preco), desc: comp.value.trim(), pagoEm: pago.value === '1' ? dia : null }); };
+  const usar = n => { comp.value = n; sug.replaceChildren(); pergunta.replaceChildren(); };
+  const sugerir = () => { const t = semAcento(comp.value); sug.replaceChildren(...(t.length < 2 ? [] : nomesConhecidos().filter(n => semAcento(n).includes(t) && semAcento(n) !== t).slice(0, 6).map(n => botao(n, () => usar(n))))); pergunta.replaceChildren(); };
+  const f = h('form', { id: 'fvenda' }, troca, sortido ? lv : [h('div', { className: 'row' }, lp, lt), lk], ls, lc, sug, pergunta, total, h('button', { className: 'p', textContent: 'Lançar venda' }));
+  f.oninput = e => { if (!sortido) { const a = atual(); total.textContent = R(a.preco) + '/kg · ' + R(num(kg.value) * a.preco); } if (e?.target === comp) sugerir(); };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const nome = comp.value.trim().replace(/\s+/g, ' '), n = semAcento(nome), fiado = pago.value === '0';
+    let base;
+    if (sortido) { const v = cent(num(valor.value)); if (!v) return alerta('Preencha o valor.'); base = { peixe: 'Sortidos', kg: 0, valor: v }; }
+    else { const a = atual(), q = num(kg.value); if (!q) return alerta('Preencha os quilos.'); base = { peixe: a.p.nome, preco: a.preco, promo: a.promo, kg: q, valor: cent(q * a.preco) }; }
+    if (fiado && !nome) return alerta('No fiado, escreva o nome de quem comprou.');
+    const conhecidos = nomesConhecidos(), igual = conhecidos.find(x => semAcento(x) === n);
+    const enviar = final => lancar(f, { tipo: 'peixe', ...base, desc: final, pagoEm: fiado ? null : dia });
+    if (fiado && !igual && outraPessoa !== n) {
+      const mesmos = conhecidos.filter(x => semAcento(x).startsWith(n + ' '));
+      if (mesmos.length) return pergunta.replaceChildren(h('div', { textContent: 'Qual ' + nome + '? Toque no nome ou complete com o sobrenome.' }), ...mesmos.map(x => botao(x, () => usar(x))));
+      const parecido = conhecidos.find(x => quaseIgual(semAcento(x), n));
+      if (parecido) return pergunta.replaceChildren(h('div', { textContent: 'É a mesma pessoa que "' + parecido + '"?' }), botao('Sim, é ' + parecido, () => usar(parecido)), botao('Não, é outra pessoa', () => { outraPessoa = n; pergunta.replaceChildren(); alerta('Certo. Toque em Lançar venda.'); }));
+    }
+    enviar(igual || nome);
+  };
   f.oninput();
   return f;
 }
@@ -154,23 +247,50 @@ function formGasto() {
   f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v) return alerta('Preencha o valor.'); lancar(f, { tipo: tipo.value, valor: v, desc: desc.value.trim(), pagoEm: pago.value === '1' ? dia : null }); };
   return f;
 }
-let editPeixe = null;
+let sel = null, cadAberto = false; // quadradinho escolhido: { tipo, id }
 function cardPeixes() {
-  const [ln, nome] = campoTxt('Nome do peixe', { id: 'pn', maxLength: 40 }), [la, normal] = campoTxt('Preço normal (R$/kg)', { id: 'pa', inputMode: 'decimal' }), [lb, promo] = campoTxt('Promocional (R$/kg)', { id: 'pb', inputMode: 'decimal', placeholder: 'opcional' });
-  const f = h('form', { id: 'fpeixe' }, ln, h('div', { className: 'row' }, la, lb), h('button', { textContent: 'Salvar peixe' }));
-  f.onsubmit = e => { e.preventDefault(); if (!nome.value.trim() || !num(normal.value)) return alerta('Preencha nome e preço normal.'); const id = editPeixe; editPeixe = null; tentar(() => store.gravar('peixes', id, { nome: nome.value.trim(), normal: num(normal.value), promo: num(promo.value) }), 'Peixe salvo.'); };
-  return h('details', { className: 'card', id: 'cad', open: !D.peixes.length }, h('summary', { textContent: 'Tipos de peixe e preços' }),
-    D.peixes.map(p => linha(p.nome, 'Normal ' + R(p.normal) + (p.promo ? ' · Promo ' + R(p.promo) : ''), botao('Alterar', () => { editPeixe = p.id; nome.value = p.nome; normal.value = String(p.normal).replace('.', ','); promo.value = p.promo ? String(p.promo).replace('.', ',') : ''; nome.focus(); }))), f);
+  const outros = D.peixes.filter(p => icone(p.nome) === 'Outro');
+  const tile = (tipo, rotulo, reg) => { const b = botao('', () => { sel = { tipo, id: reg?.id || null }; cadAberto = true; desenhar(true); }, { className: 'tile', ariaPressed: String(!!sel && sel.tipo === tipo && sel.id === (reg?.id || null)) }); b.append(desenhoPeixe(tipo), h('span', { textContent: rotulo }), h('small', { textContent: reg ? R(reg.normal) + '/kg' : 'adicionar' })); return b; };
+  const grade = h('div', { className: 'tiles' }, PADRAO.slice(0, 4).map(n => tile(n, n, D.peixes.find(p => semAcento(p.nome) === semAcento(n)))), outros.map(p => tile('Outro', p.nome, p)), tile('Outro', 'Outro'));
+  let f = null;
+  if (sel) {
+    const reg = D.peixes.find(p => p.id === sel.id), txt = v => v ? String(v).replace('.', ',') : '';
+    const [ln, nome] = campoTxt('Nome', { id: 'pn', maxLength: 40, value: reg?.nome || (sel.tipo === 'Outro' ? '' : sel.tipo) });
+    const [la, normal] = campoTxt('Preço normal (R$/kg)', { id: 'pa', inputMode: 'decimal', value: txt(reg?.normal) }), [lb, promo] = campoTxt('Promocional (R$/kg)', { id: 'pb', inputMode: 'decimal', placeholder: 'opcional', value: txt(reg?.promo) });
+    ln.hidden = sel.tipo !== 'Outro';
+    f = h('form', { id: 'fpeixe' }, h('h2', { textContent: reg?.nome || sel.tipo }), ln, h('div', { className: 'row' }, la, lb), h('button', { className: 'p', textContent: 'Salvar' }), reg ? botao('Retirar da lista', () => { sel = null; tentar(() => store.apagar('peixes', reg.id), 'Retirado.'); }) : null);
+    f.onsubmit = e => { e.preventDefault(); if (!nome.value.trim() || !num(normal.value)) return alerta('Preencha o nome e o preço normal.'); if (semAcento(nome.value) === 'sortidos') return alerta('Sortidos já tem botão próprio na venda.'); const id = sel.id; sel = null; tentar(() => store.gravar('peixes', id, { nome: nome.value.trim(), normal: num(normal.value), promo: num(promo.value) }), 'Peixe salvo.'); };
+  }
+  const d = h('details', { className: 'card', id: 'cad', open: cadAberto || !D.peixes.length }, h('summary', { textContent: 'Adicionar peixe e preços' }), grade, f);
+  d.ontoggle = () => cadAberto = d.open;
+  return d;
+}
+
+/* ---------- fiado ---------- */
+function telaFiado() {
+  const lista = devedores(itens()), total = cent(lista.reduce((s, p) => s + p.total, 0));
+  return [card(h('div', { className: 'mut', textContent: 'Fiado a receber' }), h('div', { className: 'big', textContent: R(total) })),
+    ...lista.map(p => {
+      const partes = [h('h2', { textContent: p.nome }), h('div', { className: 'big out', textContent: R(p.total) }), p.compras.map(x => linha(x.peixe || 'Venda', curto(x.data) + (falta(x) < x.valor ? ' · de ' + R(x.valor) : ''), R(falta(x))))];
+      if (campo()) {
+        const [lv, valor] = campoTxt('Pagou só uma parte (R$)', { inputMode: 'decimal' });
+        const pagar = v => tentar(() => receber(p.compras, v), 'Recebido. Entra no acerto desta semana.');
+        const f = h('form', {}, lv, h('button', { textContent: 'Receber esse valor' }));
+        f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v || v > p.total) return alerta('Digite um valor até ' + R(p.total) + '.'); pagar(v); };
+        partes.push(botao('PG (pagou tudo)', () => pagar(p.total), { className: 'p' }), f);
+      }
+      return card(...partes);
+    }), lista.length ? null : card(h('div', { className: 'mut', textContent: 'Ninguém está devendo.' }))];
 }
 
 /* ---------- telas da Gestão ---------- */
 function telaPainel() {
   const todos = itens(), m = todos.filter(x => x.data.startsWith(hoje().slice(0, 7))), e = soma(m.filter(venda)), s = soma(m.filter(x => !venda(x)));
-  const fiado = todos.filter(x => venda(x) && !x.pagoEm), semana = entre(todos, ini, mais(ini, 6)).sort((a, b) => b.data.localeCompare(a.data));
+  const fiado = devedores(todos), semana = entre(todos, ini, mais(ini, 6)).sort((a, b) => b.data.localeCompare(a.data));
   const reab = D.dias.filter(d => d.reaberto && d.id >= ini && d.id <= mais(ini, 6));
   return [semanaNav(), cardAcerto(),
     card(h('h2', { textContent: 'Este mês' }), linha('Vendas (com fiado)', null, R(e)), linha('Gastos (com pendentes)', null, R(s)), linha('Lucro', null, h('b', { className: e < s ? 'out' : 'in', textContent: R(e - s) }))),
-    fiado.length ? card(h('h2', { textContent: 'Fiado a receber' }), fiado.map(x => itemLanc(x, false))) : null,
+    fiado.length ? card(h('h2', { textContent: 'Fiado a receber' }), fiado.map(p => linha(p.nome, null, h('b', { textContent: R(p.total) })))) : null,
     card(h('h2', { textContent: 'Dias fechados da semana' }), reab.length ? h('div', { className: 'mut', textContent: 'Reabertos e corrigidos: ' + reab.map(d => curto(d.id) + (d.emCorrecao ? ' (em correção)' : '')).join(', ') }) : null,
       semana.length ? semana.map(x => itemLanc(x, false)) : h('div', { className: 'mut', textContent: 'Nada enviado nesta semana.' }))];
 }
@@ -185,12 +305,19 @@ function faixa() {
   const t = periodo === 'mes' ? MES[m - 1] + ' ' + y : periodo === 'semestre' ? (m0 === 1 ? '1º' : '2º') + ' semestre ' + y : String(y);
   return { i, f, t, passo: n => maisMeses(i, qtd * n), baldes };
 }
+function graficos(F, v, g) {
+  const rot = F.baldes.map(b => b[0]), e = F.baldes.map(([, i, f]) => soma(entre(v, i, f))), s = F.baldes.map(([, i, f]) => soma(entre(g, i, f))), l = e.map((x, k) => cent(x - s[k]));
+  const legenda = (...p) => h('div', { className: 'legenda' }, p.map(([t, cor]) => { const i = h('i'); i.style.background = cor; return h('span', {}, i, t); }));
+  return [card(h('h2', { textContent: 'Receita e perda' }), legenda(['Receita', 'var(--in)'], ['Perda', 'var(--out)']), grafico(rot, [{ n: 'Receita', v: e, cor: 'var(--in)' }, { n: 'Perda', v: s, cor: 'var(--out)' }])),
+    card(h('h2', { textContent: 'Lucro' }), legenda(['Lucro', 'var(--in)'], ['Prejuízo', 'var(--out)']), grafico(rot, [{ n: 'Lucro', v: l, cor: 'var(--acc)', corPonto: x => x < 0 ? 'var(--out)' : 'var(--in)' }]))];
+}
 function telaRelatorios() {
   const F = faixa(), a = entre(itens(), F.i, F.f), v = a.filter(venda), g = a.filter(x => !venda(x)), lucro = cent(soma(v) - soma(g));
   const por = (arr, chave) => Object.entries(arr.reduce((o, x) => ((o[chave(x)] ||= []).push(x), o), {}));
   return [h('div', { className: 'row' }, [['semana', 'Semanal'], ['mes', 'Mensal'], ['semestre', 'Semestral'], ['ano', 'Anual']].map(([k, t]) => botao(t, () => { periodo = k; ref = hoje(); desenhar(); }, { ariaPressed: String(periodo === k) }))),
     h('div', { className: 'nav' }, botao('‹', () => { ref = F.passo(-1); desenhar(); }, { ariaLabel: 'Anterior' }), h('strong', { textContent: F.t }), botao('›', () => { ref = F.passo(1); desenhar(); }, { ariaLabel: 'Próximo' })),
-    card(h('div', { className: 'mut', textContent: 'Lucro do período' }), h('div', { className: 'big ' + (lucro < 0 ? 'out' : 'in'), textContent: R(lucro) }), linha('Vendas', null, R(soma(v))), linha('Gastos', null, R(soma(g))), linha('Quilos vendidos', null, soma(v, 'kg').toLocaleString('pt-BR') + ' kg'), linha('Fiado ainda não recebido', null, R(soma(v.filter(x => !x.pagoEm))))),
+    card(h('div', { className: 'mut', textContent: 'Lucro do período' }), h('div', { className: 'big ' + (lucro < 0 ? 'out' : 'in'), textContent: R(lucro) }), linha('Vendas', null, R(soma(v))), linha('Gastos', null, R(soma(g))), linha('Quilos vendidos', null, soma(v, 'kg').toLocaleString('pt-BR') + ' kg'), linha('Sortidos', null, R(soma(v.filter(x => x.peixe === 'Sortidos')))), linha('Fiado ainda não recebido', null, R(cent(v.reduce((s, x) => s + falta(x), 0))))),
+    ...graficos(F, v, g),
     card(h('h2', { textContent: 'Evolução' }), tabela(['Período', 'Vendas', 'Gastos', 'Lucro'], F.baldes.map(([n, i, f]) => { const e = soma(entre(v, i, f)), s = soma(entre(g, i, f)); return [n, R(e), R(s), R(e - s)]; }))),
     card(h('h2', { textContent: 'Por peixe' }), v.length ? tabela(['Peixe', 'Kg', 'Vendas', 'Kg em promo'], por(v, x => x.peixe).map(([n, l]) => [n, soma(l, 'kg').toLocaleString('pt-BR'), R(soma(l)), soma(l.filter(x => x.promo), 'kg').toLocaleString('pt-BR')])) : h('div', { className: 'mut', textContent: 'Sem vendas no período.' })),
     card(h('h2', { textContent: 'Por tipo de gasto' }), g.length ? por(g, x => TIPO[x.tipo]).map(([n, l]) => linha(n, null, R(soma(l)))) : h('div', { className: 'mut', textContent: 'Sem gastos no período.' }))];
@@ -255,14 +382,14 @@ function cardUsuarios() {
 function desenhar(forcar) {
   if (!eu) return;
   if (!forcar && (document.activeElement?.matches?.('input,select'))) return; // não apaga o que está sendo digitado
-  const abas = campo() ? [['dia', 'Hoje'], ['acerto', 'Acerto'], ['cal', 'Calendário'], ['aj', 'Ajustes']] : [['painel', 'Painel'], ['rel', 'Relatórios'], ['cal', 'Calendário'], ['aj', 'Ajustes']];
+  const abas = campo() ? [['dia', 'Hoje'], ['fiado', 'Fiado'], ['acerto', 'Acerto'], ['cal', 'Calendário'], ['aj', 'Ajustes']] : [['painel', 'Painel'], ['rel', 'Relatórios'], ['cal', 'Calendário'], ['aj', 'Ajustes']];
   if (!abas.some(a => a[0] === aba)) aba = abas[0][0];
-  header.replaceChildren(h('h1', { textContent: 'Sítio Palmeirinha' }), h('div', { className: 'mut', textContent: eu.nome + ' · ' + (campo() ? 'Campo' : 'Gestão') + (teste ? ' · MODO TESTE' : '') }));
+  header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), h('div', { className: 'mut', textContent: eu.nome + ' · ' + (campo() ? 'Campo' : 'Gestão') + (teste ? ' · MODO TESTE' : '') }));
   nav.hidden = false;
   nav.firstElementChild.replaceChildren(...abas.map(([k, t]) => botao(t, () => { aba = k; desenhar(true); scrollTo(0, 0); }, { ariaPressed: String(aba === k) })));
   const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos'] : ['dias', 'peixes', 'eventos'];
   if (!precisa.every(c => prontos.has(c))) return main.replaceChildren(h('p', { textContent: erroDados ? 'Não foi possível carregar. Confira a internet e abra o app de novo.' : 'Carregando…' }));
-  const tela = { dia: telaDia, acerto: () => [semanaNav(), cardAcerto()], painel: telaPainel, rel: telaRelatorios, cal: telaCalendario, aj: telaAjustes }[aba]();
+  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto()], painel: telaPainel, rel: telaRelatorios, cal: telaCalendario, aj: telaAjustes }[aba]();
   const avisos = [];
   if (novaVersao) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Nova versão disponível.' }), botao('Atualizar', () => novaVersao.postMessage('atualizar'), { className: 'p' })));
   if (aba === abas[0][0] && proximos().length) avisos.push(h('section', { className: 'card aviso' }, h('h2', { textContent: 'Chegando' }), proximos().map(e => linha(e.titulo, null, curto(e.data)))));
@@ -277,7 +404,7 @@ function assinar() {
   store.config().then(c => { if (c && c.dono === eu.id) cols.push('usuarios'); cols.forEach(c => parar.push(store.observar(c, l => { D[c] = l; prontos.add(c); desenhar(); }, () => { erroDados = true; desenhar(); }))); });
 }
 async function telaEntrada() {
-  nav.hidden = true; header.replaceChildren(h('h1', { textContent: 'Sítio Palmeirinha' }), teste ? h('div', { className: 'mut', textContent: 'Modo teste: os dados ficam só neste aparelho.' }) : '');
+  nav.hidden = true; header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), teste ? h('div', { className: 'mut', textContent: 'Modo teste: os dados ficam só neste aparelho.' }) : '');
   let tem;
   try { tem = await store.temCadastro(); } catch { return main.replaceChildren(h('p', { textContent: 'Sem conexão. Confira a internet e abra de novo.' })); }
   const [ln, nome] = campoTxt('Seu nome', { id: 'n', maxLength: 40 }), [lu, user] = campoTxt('Usuário', { id: 'u', autocapitalize: 'off', autocomplete: 'username' }), [ls, senha] = campoTxt('Senha', { id: 's', type: 'password', autocomplete: tem ? 'current-password' : 'new-password' });

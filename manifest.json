@@ -1,2 +1,2 @@
-{"name":"Sítio Palmeirinha","short_name":"Sítio Palmeirinha","lang":"pt-BR","start_url":"./","scope":"./","display":"standalone","background_color":"#eef3f1","theme_color":"#0b6b73",
-"icons":[{"src":"icone-192.png","sizes":"192x192","type":"image/png"},{"src":"icone-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{"name":"Sítio Palmeirinha","short_name":"Sítio Palmeirinha","lang":"pt-BR","start_url":"./","scope":"./","display":"standalone","background_color":"#f6eedd","theme_color":"#7a4a2a",
+"icons":[{"src":"icone-a-192.png","sizes":"192x192","type":"image/png"},{"src":"icone-a-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
