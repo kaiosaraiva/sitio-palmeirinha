@@ -1,4 +1,4 @@
-# Sítio Palmeirinha 1.1 - passo a passo
+# Sítio Palmeirinha 1.2 - passo a passo
 
 Faça de preferência num computador. Siga na ordem.
 

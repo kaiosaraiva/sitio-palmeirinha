@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -145,7 +145,27 @@ function cardAcerto() {
     linha('Fiado a receber (fora do acerto)', null, h('b', { textContent: R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))) })));
   const abertos = campo() ? D.estados.filter(e => e.status === 'aberto' && e.id >= ini && e.id <= fim) : D.dias.filter(d => d.emCorrecao && d.id >= ini && d.id <= fim);
   if (abertos.length) c.append(h('div', { className: 'out', textContent: (campo() ? 'Falta fechar: ' : 'Em correção: ') + abertos.map(x => curto(x.id)).join(', ') }));
+  const feito = D.acertos.find(x => x.id === ini), sentido = v => v > 0 ? 'Campo repassa para Gestão' : v < 0 ? 'Gestão cobre' : 'Sem repasse';
+  if (feito) {
+    c.classList.add('aviso');
+    c.append(h('div', { className: 'selo', textContent: '✓ Acerto feito em ' + br(feito.data) + ' · ' + R(Math.abs(feito.valor)) }));
+    if (cent(r - feito.valor)) c.append(h('div', { className: 'out', textContent: 'Os valores mudaram depois do acerto. Diferença: ' + R(Math.abs(cent(r - feito.valor))) + (r > feito.valor ? ' a repassar para Gestão.' : ' a devolver para Campo.') }));
+  }
+  if (!campo()) {
+    let ok = false;
+    const b = botao(feito ? 'Desfazer acerto' : 'Marcar acerto feito', () => {
+      if (!ok) { ok = true; b.textContent = feito ? 'Confirmar: desfazer' : abertos.length ? 'Há dia em correção. Marcar mesmo assim?' : 'Confirmar ' + R(Math.abs(r)); return; }
+      tentar(() => feito ? store.apagar('acertos', ini) : store.gravar('acertos', ini, { data: hoje(), valor: r, vendas: v, gastos: g, por: eu.nome }), feito ? 'Acerto desfeito.' : 'Acerto registrado.');
+    }, { className: feito ? '' : 'p' });
+    c.append(b);
+  }
+  const msg = ['*Sítio Palmeirinha*', 'Acerto de ' + curto(ini) + ' a ' + curto(fim), 'Vendas recebidas: ' + R(v), 'Gastos pagos: ' + R(g), quem + ': ' + R(Math.abs(r)), 'Fiado a receber: ' + R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))), feito ? 'Acerto feito em ' + br(feito.data) : '', abertos.length ? 'Atenção: há dia ainda aberto ou em correção.' : ''].filter(Boolean).join('\n');
+  c.append(h('a', { className: 'botao', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', textContent: 'Mandar pelo WhatsApp' }));
   return c;
+}
+function cardHistorico() {
+  const l = [...D.acertos].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 26);
+  return card(h('h2', { textContent: 'Acertos feitos' }), l.length ? l.map(x => linha(curto(x.id) + ' a ' + curto(mais(x.id, 6)), (x.valor < 0 ? 'Gestão cobriu' : 'Campo repassou') + ' · em ' + br(x.data), h('b', { textContent: R(Math.abs(x.valor)) }))) : h('div', { className: 'mut', textContent: 'Nenhum acerto marcado ainda.' }));
 }
 const semanaNav = () => h('div', { className: 'nav' }, botao('‹', () => muda(-7), { ariaLabel: 'Semana anterior' }), h('strong', { textContent: curto(ini) + ' a ' + curto(mais(ini, 6)) }), botao('›', () => muda(7), { ariaLabel: 'Próxima semana' }));
 function muda(n) { ini = mais(ini, n); dia = hoje() >= ini && hoje() <= mais(ini, 6) ? hoje() : ini; desenhar(); }
@@ -168,11 +188,37 @@ async function receber(compras, valor) {
   }
   for (const d of dias) await copiar(d, lista);
 }
+let editLanc = null;
+function formEditar(x) {
+  const txt = v => String(v ?? '').replace('.', ','), peixe = venda(x) && x.peixe !== 'Sortidos', partes = [h('h2', { textContent: 'Corrigir ' + (x.peixe || TIPO[x.tipo]) })];
+  let kg, preco, valor, tipo;
+  if (peixe) { let a, b; [a, kg] = campoTxt('Quilos', { id: 'ekg', inputMode: 'decimal', value: txt(x.kg) }); [b, preco] = campoTxt('Preço por kg (R$)', { id: 'epr', inputMode: 'decimal', value: txt(x.preco) }); partes.push(h('div', { className: 'row' }, a, b)); }
+  else { if (!venda(x)) { let l; [l, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa']], x.tipo); partes.push(l); } let l; [l, valor] = campoTxt('Valor (R$)', { id: 'eva', inputMode: 'decimal', value: txt(x.valor) }); partes.push(l); }
+  const [ld, desc] = campoTxt(venda(x) ? 'Nome de quem comprou' : 'Quem fez ou o que foi', { id: 'ede', maxLength: 80, value: x.desc || '' });
+  const antes = falta(x) > 0 ? '0' : '1', [ls, pago] = escolha('Pagamento', [['1', venda(x) ? 'PG (pago)' : 'Pago'], ['0', venda(x) ? 'Fiado' : 'Pendente']], antes);
+  const f = h('form', { id: 'fedit', className: 'aviso' }, ...partes, ld, ls, h('button', { className: 'p', textContent: 'Salvar correção' }), botao('Cancelar', () => { editLanc = null; desenhar(true); }));
+  f.onsubmit = e => {
+    e.preventDefault();
+    const { id, ...d } = x, novo = { ...d, desc: desc.value.trim().replace(/\s+/g, ' ') };
+    if (peixe) { novo.kg = num(kg.value); novo.preco = num(preco.value); novo.valor = cent(novo.kg * novo.preco); if (novo.preco !== x.preco) novo.promo = false; }
+    else novo.valor = cent(num(valor.value));
+    if (tipo) novo.tipo = tipo.value;
+    if (!novo.valor) return alerta('Preencha os valores.');
+    if (venda(x) && pago.value === '0' && !novo.desc) return alerta('No fiado, escreva o nome de quem comprou.');
+    if (pago.value !== antes) { delete novo.pags; novo.pagoEm = pago.value === '1' ? x.data : null; }
+    else if (novo.pags) { if (soma(novo.pags) > novo.valor) return alerta('Já foi recebido ' + R(soma(novo.pags)) + '. O valor não pode ser menor.'); novo.pagoEm = falta(novo) <= 0 ? novo.pags.at(-1).data : null; }
+    editLanc = null;
+    tentar(() => store.gravar('lancamentos', id, novo), 'Corrigido.').then(() => desenhar(true));
+  };
+  return f;
+}
 function itemLanc(x, editavel) {
+  if (editavel && editLanc === x.id && estado(x.data) === 'aberto') return formEditar(x);
   const dir = [h('b', { className: venda(x) ? 'in' : 'out', textContent: (venda(x) ? '+ ' : '− ') + R(x.valor) })];
   if (editavel) {
     dir.push(h('br'));
     if (falta(x) > 0) dir.push(botao(venda(x) ? 'PG' : 'Paguei', () => tentar(() => receber([x], falta(x)), 'Marcado. Entra no acerto desta semana.')));
+    if (estado(x.data) === 'aberto') dir.push(botao('Editar', () => { editLanc = x.id; desenhar(true); }));
     if (estado(x.data) === 'aberto') { let ok = false; dir.push(botao('Excluir', e => { if (!ok) { ok = true; e.target.textContent = 'Confirmar'; } else tentar(() => store.apagar('lancamentos', x.id)); })); }
   }
   return linha(x.peixe ? x.peixe : TIPO[x.tipo], [curto(x.data), x.desc, x.kg ? x.kg.toLocaleString('pt-BR') + ' kg × ' + R(x.preco) : '', x.promo ? 'promoção' : '', falta(x) > 0 ? (venda(x) ? 'fiado' : 'pendente') + (pags(x).length ? ', falta ' + R(falta(x)) : '') : (x.pagoEm !== x.data ? 'pago em ' + curto(x.pagoEm) : '')].filter(Boolean).join(' · '), ...dir);
@@ -203,7 +249,7 @@ const situacao = () => escolha('Situação', [['1', 'Pago'], ['0', 'Pendente (fi
 async function lancar(form, dados) {
   form.querySelector('button.p').disabled = true;
   const d = dia;
-  if (!await tentar(() => store.gravar('lancamentos', null, { ...dados, data: d }), 'Lançado. Vai para a Gestão quando fechar o dia.')) form.querySelector('button.p').disabled = false;
+  if (!await tentar(() => store.gravar('lancamentos', null, { ...dados, data: d, autor: eu.id }), 'Lançado. Vai para a Gestão quando fechar o dia.')) form.querySelector('button.p').disabled = false;
 }
 let sortido = false;
 function formVenda() {
@@ -288,7 +334,7 @@ function telaPainel() {
   const todos = itens(), m = todos.filter(x => x.data.startsWith(hoje().slice(0, 7))), e = soma(m.filter(venda)), s = soma(m.filter(x => !venda(x)));
   const fiado = devedores(todos), semana = entre(todos, ini, mais(ini, 6)).sort((a, b) => b.data.localeCompare(a.data));
   const reab = D.dias.filter(d => d.reaberto && d.id >= ini && d.id <= mais(ini, 6));
-  return [semanaNav(), cardAcerto(),
+  return [semanaNav(), cardAcerto(), cardHistorico(),
     card(h('h2', { textContent: 'Este mês' }), linha('Vendas (com fiado)', null, R(e)), linha('Gastos (com pendentes)', null, R(s)), linha('Lucro', null, h('b', { className: e < s ? 'out' : 'in', textContent: R(e - s) }))),
     fiado.length ? card(h('h2', { textContent: 'Fiado a receber' }), fiado.map(p => linha(p.nome, null, h('b', { textContent: R(p.total) })))) : null,
     card(h('h2', { textContent: 'Dias fechados da semana' }), reab.length ? h('div', { className: 'mut', textContent: 'Reabertos e corrigidos: ' + reab.map(d => curto(d.id) + (d.emCorrecao ? ' (em correção)' : '')).join(', ') }) : null,
@@ -341,11 +387,11 @@ function telaCalendario() {
   const f = h('form', { id: 'fev' }, h('h2', { textContent: 'Adicionar' }), lt, ld, ln, ale, h('button', { className: 'p', textContent: 'Salvar no calendário' }));
   f.onsubmit = e => {
     e.preventDefault();
-    if (tipo.value !== 'alevinos') { if (!titulo.value.trim()) return alerta('Escreva a descrição.'); return tentar(() => store.gravar('eventos', null, { data: data.value, titulo: titulo.value.trim(), tipo: tipo.value }), 'Salvo.'); }
+    if (tipo.value !== 'alevinos') { if (!titulo.value.trim()) return alerta('Escreva a descrição.'); return tentar(() => store.gravar('eventos', null, { data: data.value, titulo: titulo.value.trim(), tipo: tipo.value, autor: eu.id }), 'Salvo.'); }
     const n = Math.round(num(meses.value)), pronto = prev.value || (n ? maisMeses(data.value, n) : '');
     if (!peixe.value.trim() || !pronto) return alerta('Informe o peixe e a previsão.');
     const det = [peixe.value.trim(), qtd.value.trim() && qtd.value.trim() + ' alevinos'].filter(Boolean).join(', ');
-    tentar(async () => { await store.gravar('eventos', null, { data: data.value, titulo: 'Soltura: ' + det, tipo: 'alevinos' }); await store.gravar('eventos', null, { data: pronto, titulo: 'Previsão de peixes prontos: ' + det, tipo: 'pronto' }); }, 'Soltura e previsão salvas.');
+    tentar(async () => { await store.gravar('eventos', null, { data: data.value, titulo: 'Soltura: ' + det, tipo: 'alevinos', autor: eu.id }); await store.gravar('eventos', null, { data: pronto, titulo: 'Previsão de peixes prontos: ' + det, tipo: 'pronto', autor: eu.id }); }, 'Soltura e previsão salvas.');
   };
   return [h('div', { className: 'nav' }, botao('‹', () => { mesCal = maisMeses(i, -1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Mês anterior' }), h('strong', { textContent: MES[+mesCal.slice(5) - 1] + ' ' + mesCal.slice(0, 4) }), botao('›', () => { mesCal = maisMeses(i, 1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Próximo mês' })),
     card(grade),
@@ -364,6 +410,37 @@ function telaAjustes() {
   out.push(card(h('h2', { textContent: 'Versão ' + VERSAO }), botao('Procurar atualização', async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update().catch(() => {}); if (!r?.waiting && !r?.installing) alerta('Você já está na versão mais recente.'); })));
   return out;
 }
+let apagando = null;
+async function apagarDados(id, antigos) {
+  const sai = x => x.autor === id || (antigos && !x.autor);
+  const lanc = await store.listar('lancamentos'), datas = new Set();
+  for (const x of lanc) if (sai(x)) { datas.add(x.data); await store.apagar('lancamentos', x.id); }
+  for (const d of await store.listar('dias')) {
+    const fica = (d.itens || []).filter(x => !sai(x));
+    if (fica.length === (d.itens || []).length) continue;
+    datas.delete(d.id);
+    if (fica.length) { const { id: k, ...r } = d; await store.gravar('dias', k, { ...r, itens: fica }); }
+    else { await store.apagar('dias', d.id); if (!lanc.some(x => x.data === d.id && !sai(x))) await store.apagar('estados', d.id); }
+  }
+  for (const d of datas) if (!lanc.some(x => x.data === d && !sai(x))) await store.apagar('estados', d);
+  for (const e of await store.listar('eventos')) if (sai(e)) await store.apagar('eventos', e.id);
+}
+function cardApagar(u) {
+  const chave = (id, texto) => { const i = h('input', { type: 'checkbox', id }); return [h('label', { className: 'chave' }, i, h('span', { textContent: texto })), i]; };
+  const [l1, tudo] = chave('ad', 'Apagar também o que essa pessoa lançou'), [l2, antigos] = chave('aa', 'Apagar também os lançamentos antigos, sem autor (testes anteriores a esta versão)');
+  const [ls, senha] = campoTxt('Sua senha, para confirmar', { id: 'as', type: 'password' }), extra = h('div', { hidden: true, className: 'extra' }, l2, h('div', { className: 'out', textContent: 'Não tem como desfazer. Vendas, gastos, fiado e eventos apagados não voltam.' }), ls);
+  tudo.onchange = () => extra.hidden = !tudo.checked;
+  const f = h('form', { id: 'fapagar', className: 'aviso' }, h('h2', { textContent: 'Apagar ' + u.nome }), l1, extra, h('button', { className: 'p', textContent: 'Apagar conta' }), botao('Cancelar', () => { apagando = null; desenhar(true); }));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (tudo.checked) { try { await store.conferirSenha(senha.value); } catch { return alerta('Senha incorreta ou sem internet.'); } }
+    f.querySelector('button').disabled = true;
+    const ok = await tentar(async () => { if (tudo.checked) await apagarDados(u.id, antigos.checked); await store.remover(u); }, 'Conta apagada.');
+    if (ok) apagando = null;
+    desenhar(true);
+  };
+  return f;
+}
 function cardUsuarios() {
   const [ln, nome] = campoTxt('Nome', { id: 'un', maxLength: 40 }), [lu, user] = campoTxt('Usuário', { id: 'uu', autocapitalize: 'off', maxLength: 30 }), [ls, senha] = campoTxt('Senha (6 ou mais)', { id: 'us', minLength: 6 }), [lp, perfil] = escolha('Perfil', [['campo', 'Campo'], ['gestao', 'Gestão']]);
   const f = h('form', { id: 'fuser' }, ln, lu, ls, lp, h('button', { className: 'p', textContent: 'Cadastrar pessoa' }));
@@ -375,7 +452,8 @@ function cardUsuarios() {
     await tentar(() => store.criar(u, senha.value, nome.value.trim(), perfil.value), 'Cadastro criado. Envie usuário e senha.'); desenhar(true);
   };
   return card(h('h2', { textContent: 'Cadastros' }), h('div', { className: 'mut', textContent: 'Gestão: ' + D.usuarios.filter(x => x.perfil === 'gestao' && x.ativo).length + ' de 3' }),
-    D.usuarios.map(x => linha(x.nome, x.usuario + ' · ' + (x.perfil === 'campo' ? 'Campo' : 'Gestão') + (x.ativo ? '' : ' · desativado'), x.id === eu.id ? 'você' : botao(x.ativo ? 'Desativar' : 'Reativar', () => tentar(() => store.ativar(x, !x.ativo))))), f);
+    D.usuarios.map(x => linha(x.nome, x.usuario + ' · ' + (x.perfil === 'campo' ? 'Campo' : 'Gestão') + (x.ativo ? '' : ' · desativado'), x.id === eu.id ? 'você' : botao(x.ativo ? 'Desativar' : 'Reativar', () => { apagando = null; tentar(() => store.ativar(x, !x.ativo)); }), x.id !== eu.id && !x.ativo ? botao('Apagar', () => { apagando = x.id; desenhar(true); }) : null)),
+    D.usuarios.filter(x => x.id === apagando && !x.ativo).map(cardApagar), f);
 }
 
 /* ---------- moldura ---------- */
@@ -387,10 +465,14 @@ function desenhar(forcar) {
   header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), h('div', { className: 'mut', textContent: eu.nome + ' · ' + (campo() ? 'Campo' : 'Gestão') + (teste ? ' · MODO TESTE' : '') }));
   nav.hidden = false;
   nav.firstElementChild.replaceChildren(...abas.map(([k, t]) => botao(t, () => { aba = k; desenhar(true); scrollTo(0, 0); }, { ariaPressed: String(aba === k) })));
-  const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos'] : ['dias', 'peixes', 'eventos'];
+  const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
   if (!precisa.every(c => prontos.has(c))) return main.replaceChildren(h('p', { textContent: erroDados ? 'Não foi possível carregar. Confira a internet e abra o app de novo.' : 'Carregando…' }));
-  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto()], painel: telaPainel, rel: telaRelatorios, cal: telaCalendario, aj: telaAjustes }[aba]();
+  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], painel: telaPainel, rel: telaRelatorios, cal: telaCalendario, aj: telaAjustes }[aba]();
   const avisos = [];
+  if (campo()) {
+    const esquecidos = D.estados.filter(e => e.status === 'aberto' && e.id < hoje()).map(e => e.id).sort();
+    if (esquecidos.length) avisos.push(h('section', { className: 'card alerta' }, h('h2', { textContent: '⚠ Dia sem fechar' }), h('div', { textContent: 'A Gestão ainda não recebeu: ' + esquecidos.map(curto).join(', ') }), botao('Ir para ' + curto(esquecidos[0]), () => { dia = esquecidos[0]; ini = segunda(dia); aba = 'dia'; desenhar(true); scrollTo(0, 0); })));
+  }
   if (novaVersao) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Nova versão disponível.' }), botao('Atualizar', () => novaVersao.postMessage('atualizar'), { className: 'p' })));
   if (aba === abas[0][0] && proximos().length) avisos.push(h('section', { className: 'card aviso' }, h('h2', { textContent: 'Chegando' }), proximos().map(e => linha(e.titulo, null, curto(e.data)))));
   main.replaceChildren(...avisos, ...tela.filter(Boolean));
@@ -399,9 +481,9 @@ function desenhar(forcar) {
 document.addEventListener('submit', () => document.activeElement?.blur(), true);
 
 function assinar() {
-  parar.forEach(p => p()); parar = []; D = { lancamentos: [], estados: [], dias: [], peixes: [], eventos: [] }; prontos = new Set(); erroDados = false;
-  const cols = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos'] : ['dias', 'peixes', 'eventos'];
-  store.config().then(c => { if (c && c.dono === eu.id) cols.push('usuarios'); cols.forEach(c => parar.push(store.observar(c, l => { D[c] = l; prontos.add(c); desenhar(); }, () => { erroDados = true; desenhar(); }))); });
+  parar.forEach(p => p()); parar = []; D = { lancamentos: [], estados: [], dias: [], peixes: [], eventos: [], acertos: [] }; prontos = new Set(); erroDados = false;
+  const cols = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
+  store.config().then(c => { if (c && c.dono === eu.id) cols.push('usuarios'); cols.forEach(c => parar.push(store.observar(c, l => { D[c] = l; prontos.add(c); desenhar(); }, () => { if (c === 'acertos') { prontos.add(c); alerta('Falta publicar as regras novas no Firebase.'); } else erroDados = true; desenhar(); }))); });
 }
 async function telaEntrada() {
   nav.hidden = true; header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), teste ? h('div', { className: 'mut', textContent: 'Modo teste: os dados ficam só neste aparelho.' }) : '');

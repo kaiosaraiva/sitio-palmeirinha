@@ -32,3 +32,6 @@ h1,h2{color:var(--acc)}.card,form{box-shadow:0 2px 8px #0000000f}
 .pergunta{display:grid;gap:8px;border:2px solid var(--acc);border-radius:10px;padding:10px}
 .legenda{display:flex;gap:14px;font-size:.85rem}.legenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px}
 svg text{font-family:system-ui,sans-serif}
+a.botao{display:block;text-align:center;text-decoration:none;font-weight:600;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px}
+.selo{font-weight:700;color:var(--in)}.alerta{border:3px solid var(--out)}.alerta h2{color:var(--out)}
+.chave{display:flex;gap:10px;align-items:center;color:var(--fg)}.chave input{width:24px;height:24px;flex:none;accent-color:var(--acc)}.extra{display:grid;gap:10px}
