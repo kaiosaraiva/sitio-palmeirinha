@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -22,7 +22,7 @@ const br = s => s.split('-').reverse().join('/');
 const curto = s => br(s).slice(0, 5);
 const DS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const TIPO = { peixe: 'Venda de peixe', mao: 'Mão de obra', servico: 'Serviço', despesa: 'Despesa' };
+const TIPO = { peixe: 'Venda', mao: 'Mão de obra', servico: 'Serviço', despesa: 'Despesa' };
 const venda = x => x.tipo === 'peixe';
 const soma = (a, c = 'valor') => cent(a.reduce((s, x) => s + (Number(x[c]) || 0), 0));
 const card = (...f) => h('section', { className: 'card' }, ...f);
@@ -62,32 +62,55 @@ const desenhoPeixe = tipo => {
     'Tambaqui': '<path d="M7 31C16 7 42 9 50 27L61 17V47L50 37C42 57 15 56 7 31Z" fill="#6f7f3a"/><path d="M8 34C18 58 42 55 50 37C36 42 20 42 8 34Z" fill="#23271c"/>',
     'Surubim': '<path d="M3 33C10 21 36 22 50 29L61 21V43L50 36C36 44 12 45 3 33Z" fill="#a8a9a0"/><g fill="#33352f"><circle cx="25" cy="29" r="2.4"/><circle cx="33" cy="33" r="2.4"/><circle cx="41" cy="30" r="2.4"/><circle cx="31" cy="26" r="1.8"/><circle cx="45" cy="35" r="1.8"/></g><path d="M6 35Q8 48 22 51M9 37Q16 46 28 46" stroke="#55574f" stroke-width="1.6" fill="none"/>',
     'Panga': '<path d="M5 32C14 20 36 21 50 29L61 19V45L50 35C36 45 16 45 5 32Z" fill="#7f9db5"/><path d="M6 34C20 45 36 42 50 35C34 36 20 37 6 34Z" fill="#e3edf2"/><path d="M28 22L34 11L38 24" fill="#5b7c96"/><path d="M7 34Q9 45 18 48" stroke="#41576a" stroke-width="1.6" fill="none"/>',
+    'Galinha': '<path d="M12 30C12 48 26 54 38 50S54 34 54 20L42 30C36 34 30 30 28 22C26 14 16 14 14 22Z" fill="#fff"  stroke="#b9925f" stroke-width="2"/><path d="M15 17q1-8 5-3q3-7 6 0q5-3 3 6Z" fill="#d23c2e"/><path d="M14 23L6 27L14 30Z" fill="#f2a22c"/><circle cx="19" cy="23" r="2.3" fill="#111"/><path d="M28 50v10M38 50v10" stroke="#f2a22c" stroke-width="3"/>',
+    'Capote': '<path d="M14 30C10 52 36 58 50 48C60 40 58 26 44 24C34 24 28 30 24 28L22 14H15Z" fill="#3b404a"/><g fill="#fff"><circle cx="28" cy="38" r="1.7"/><circle cx="36" cy="33" r="1.7"/><circle cx="45" cy="34" r="1.7"/><circle cx="33" cy="45" r="1.7"/><circle cx="42" cy="43" r="1.7"/><circle cx="50" cy="40" r="1.7"/></g><circle cx="18" cy="15" r="7" fill="#dfe7ee"/><path d="M15 9l4-6l4 8Z" fill="#c9822f"/><path d="M12 16L5 19L13 21Z" fill="#c9822f"/><path d="M16 20q-1 6 4 5Z" fill="#d23c2e"/><circle cx="18" cy="14" r="2" fill="#111"/><path d="M29 53v8M39 53v8" stroke="#c9822f" stroke-width="3"/>',
+    'Bode': '<path d="M22 18C16 2 4 6 6 16C10 10 16 12 19 22ZM42 18C48 2 60 6 58 16C54 10 48 12 45 22Z" fill="#6b5a48"/><path d="M18 26L4 30L17 36ZM46 26L60 30L47 36Z" fill="#a9825c"/><path d="M18 20C24 14 40 14 46 20L42 44Q32 54 22 44Z" fill="#c9a077"/><path d="M27 49L32 63L37 49Z" fill="#efe4d3"/><ellipse cx="32" cy="44" rx="9" ry="7" fill="#efe4d3"/><g fill="#111"><circle cx="25" cy="28" r="2.6"/><circle cx="39" cy="28" r="2.6"/><circle cx="29" cy="44" r="1.4"/><circle cx="35" cy="44" r="1.4"/></g>',
+    'Boi': '<path d="M18 20C6 20 2 12 6 5C8 12 14 13 23 14ZM46 20C58 20 62 12 58 5C56 12 50 13 41 14Z" fill="#e8dcc4"/><path d="M17 24L3 28L16 34ZM47 24L61 28L48 34Z" fill="#6e3f26"/><path d="M16 15Q32 8 48 15L45 42Q32 54 19 42Z" fill="#8a5130"/><ellipse cx="32" cy="48" rx="16" ry="11" fill="#e9b8a0"/><g fill="#111"><circle cx="24" cy="28" r="2.8"/><circle cx="40" cy="28" r="2.8"/><ellipse cx="26" cy="48" rx="2.2" ry="3"/><ellipse cx="38" cy="48" rx="2.2" ry="3"/></g>',
     'Sortidos': '<path d="M6 20c7-9 18-8 23 0l7-5v14l-7-5c-5 8-16 9-23-4Z" fill="#c08457"/><path d="M28 40c7-9 18-8 23 0l7-5v14l-7-5c-5 8-16 9-23-4Z" fill="#9a6a45"/><circle cx="13" cy="19" r="2" fill="#111"/><circle cx="35" cy="39" r="2" fill="#111"/>'
   };
   const s = h('span', { className: 'desenho' });
-  s.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true">' + (corpo[tipo] ? corpo[tipo] + (tipo === 'Sortidos' ? '' : olho) : '<circle cx="32" cy="32" r="26" fill="#8a5a3b"/><path d="M32 20v24M20 32h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>') + '</svg>';
+  s.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true">' + (corpo[tipo] ? corpo[tipo] + (PADRAO.slice(0, 4).includes(tipo) ? olho : '') : '<circle cx="32" cy="32" r="26" fill="#8a5a3b"/><path d="M32 20v24M20 32h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>') + '</svg>';
   return s;
 };
 const PADRAO = ['Tilápia', 'Tambaqui', 'Surubim', 'Panga', 'Outro'];
+const EM_BREVE = ['Galinha', 'Capote', 'Bode', 'Boi'];
 const icone = nome => PADRAO.find(p => semAcento(p) === semAcento(nome)) || (nome === 'Sortidos' ? 'Sortidos' : 'Outro');
 
 // gráfico de linhas
 function grafico(rotulos, series) {
   const W = 320, H = 170, L = 46, T = 10, B = 24, NS = 'http://www.w3.org/2000/svg';
-  const vals = series.flatMap(s => s.v), max = Math.max(0, ...vals) || 1, min = Math.min(0, ...vals);
+  // escala com valores redondos: zero, máximo e faixas intermediárias
+  const vals = series.flatMap(s => s.v), alto = Math.max(0, ...vals), baixo = Math.min(0, ...vals);
+  const bruto = (Math.max(alto, -baixo) || 300) / 3, base = 10 ** Math.floor(Math.log10(bruto)), passo = base * [1, 2, 2.5, 3, 4, 5, 10].find(m => m * base >= bruto);
+  const max = Math.ceil(alto / passo) * passo || (baixo < 0 ? 0 : passo * 3), min = Math.floor(baixo / passo) * passo;
   const x = i => L + (rotulos.length < 2 ? 0 : i * (W - L - 12) / (rotulos.length - 1)), y = v => T + (max - v) * (H - T - B) / (max - min);
   const el = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': series.map(s => s.n).join(' e ') });
-  const curtoR = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(Math.round(v));
-  for (const v of [...new Set([max, 0, min])]) svg.append(el('line', { x1: L, x2: W - 8, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': v ? 1 : 2 }), el('text', { x: L - 5, y: y(v) + 3, 'text-anchor': 'end', 'font-size': 9, fill: 'var(--mut)' }, curtoR(v)));
-  const toque = h('div', { className: 'mut', textContent: 'Toque num ponto para ver os valores.' });
+  const curtoR = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mil' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  for (let k = Math.round(min / passo); k <= Math.round(max / passo); k++) { const v = k * passo; svg.append(el('line', { x1: L, x2: W - 8, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': v ? 1 : 2 }), el('text', { x: L - 5, y: y(v) + 3, 'text-anchor': 'end', 'font-size': 9, fill: 'var(--mut)' }, curtoR(v))); }
   rotulos.forEach((r, i) => svg.append(el('text', { x: x(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === rotulos.length - 1 ? 'end' : 'middle', 'font-size': rotulos.length > 8 ? 8 : 9, fill: 'var(--mut)' }, r.split(' a ')[0])));
   for (const s of series) {
     svg.append(el('polyline', { points: s.v.map((v, i) => x(i) + ',' + y(v)).join(' '), fill: 'none', stroke: s.cor, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
     s.v.forEach((v, i) => svg.append(el('circle', { cx: x(i), cy: y(v), r: 3.5, fill: s.corPonto ? s.corPonto(v) : s.cor })));
   }
-  rotulos.forEach((r, i) => { const a = el('rect', { x: x(i) - 11, y: 0, width: 22, height: H, fill: 'transparent' }); a.addEventListener('click', () => toque.textContent = r + ' · ' + series.map(s => s.n + ' ' + R(s.v[i])).join(' · ')); svg.append(a); });
-  return [svg, toque];
+  // balão marrom sobre o ponto tocado
+  const balao = el('g', { class: 'balao', 'pointer-events': 'none' });
+  let aberto = null;
+  const mostrar = i => {
+    balao.replaceChildren();
+    if (aberto === i) return void (aberto = null);
+    aberto = i;
+    const larg = 140, alt = 22 + series.length * 14, topo = Math.min(...series.map(s => y(s.v[i])));
+    const bx = Math.max(2, Math.min(W - larg - 2, x(i) - larg / 2)), by = topo - alt - 9 >= 1 ? topo - alt - 9 : Math.min(topo + 10, H - alt - 1);
+    balao.append(el('line', { x1: x(i), x2: x(i), y1: T, y2: H - B, stroke: 'var(--acc)', 'stroke-dasharray': '3 3' }));
+    for (const s of series) balao.append(el('circle', { cx: x(i), cy: y(s.v[i]), r: 6, fill: 'none', stroke: 'var(--acc)', 'stroke-width': 2 }));
+    balao.append(el('rect', { x: bx, y: by, width: larg, height: alt, rx: 8, fill: '#4a2c18', stroke: '#c99a72', 'stroke-width': 1.5 }), el('text', { x: bx + 9, y: by + 14, 'font-size': 10, 'font-weight': 700, fill: '#fff6e6' }, rotulos[i]));
+    series.forEach((s, k) => { const ly = by + 28 + k * 14, v = s.v[i], ruim = s.n === 'Despesa' || v < 0; balao.append(el('circle', { cx: bx + 12, cy: ly - 3.5, r: 3.5, fill: ruim ? '#ff8a75' : '#6fdc8c' }), el('text', { x: bx + 20, y: ly, 'font-size': 10, fill: '#fff6e6' }, (s.n === 'Lucro' && v < 0 ? 'Prejuízo' : s.n) + ' ' + R(Math.abs(v)))); });
+  };
+  const vao = rotulos.length < 2 ? W : (W - L - 12) / (rotulos.length - 1);
+  rotulos.forEach((r, i) => { const a = el('rect', { class: 'toque', x: x(i) - vao / 2, y: 0, width: vao, height: H, fill: 'transparent' }); a.addEventListener('click', () => mostrar(i)); svg.append(a); });
+  svg.append(balao);
+  return [svg, h('div', { className: 'mut', textContent: 'Toque num ponto para ver os valores.' })];
 }
 
 /* ---------- preferências do aparelho ---------- */
@@ -191,8 +214,9 @@ async function receber(compras, valor) {
 let editLanc = null;
 function formEditar(x) {
   const txt = v => String(v ?? '').replace('.', ','), peixe = venda(x) && x.peixe !== 'Sortidos', partes = [h('h2', { textContent: 'Corrigir ' + (x.peixe || TIPO[x.tipo]) })];
-  let kg, preco, valor, tipo;
-  if (peixe) { let a, b; [a, kg] = campoTxt('Quilos', { id: 'ekg', inputMode: 'decimal', value: txt(x.kg) }); [b, preco] = campoTxt('Preço por kg (R$)', { id: 'epr', inputMode: 'decimal', value: txt(x.preco) }); partes.push(h('div', { className: 'row' }, a, b)); }
+  let kg, preco, valor, tipo, cob;
+  if (peixe) { let a, b; [a, kg] = campoTxt('Quilos', { id: 'ekg', inputMode: 'decimal', value: txt(x.kg) }); [b, preco] = campoTxt('Preço por kg (R$)', { id: 'epr', inputMode: 'decimal', value: txt(x.preco) }); partes.push(h('div', { className: 'row' }, a, b)); cob = campoCobrado('ecob', txt(Number(x.valor).toFixed(2))); partes.push(...cob.nos); cob.calculado(cent(x.kg * x.preco));
+    for (const c of [kg, preco]) c.addEventListener('input', () => cob.preencher(cent(num(kg.value) * num(preco.value)))); }
   else { if (!venda(x)) { let l; [l, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa']], x.tipo); partes.push(l); } let l; [l, valor] = campoTxt('Valor (R$)', { id: 'eva', inputMode: 'decimal', value: txt(x.valor) }); partes.push(l); }
   const [ld, desc] = campoTxt(venda(x) ? 'Nome de quem comprou' : 'Quem fez ou o que foi', { id: 'ede', maxLength: 80, value: x.desc || '' });
   const antes = falta(x) > 0 ? '0' : '1', [ls, pago] = escolha('Pagamento', [['1', venda(x) ? 'PG (pago)' : 'Pago'], ['0', venda(x) ? 'Fiado' : 'Pendente']], antes);
@@ -200,7 +224,7 @@ function formEditar(x) {
   f.onsubmit = e => {
     e.preventDefault();
     const { id, ...d } = x, novo = { ...d, desc: desc.value.trim().replace(/\s+/g, ' ') };
-    if (peixe) { novo.kg = num(kg.value); novo.preco = num(preco.value); novo.valor = cent(novo.kg * novo.preco); if (novo.preco !== x.preco) novo.promo = false; }
+    if (peixe) { novo.kg = num(kg.value); novo.preco = num(preco.value); novo.valor = novo.kg && novo.preco ? cent(num(cob.campo.value)) : 0; if (novo.preco !== x.preco) novo.promo = false; }
     else novo.valor = cent(num(valor.value));
     if (tipo) novo.tipo = tipo.value;
     if (!novo.valor) return alerta('Preencha os valores.');
@@ -237,7 +261,7 @@ function telaDia() {
       await store.gravar('estados', dia, { status: 'aberto' });
     }), { className: 'p', disabled: dia > hoje() });
   out.push(card(h('h2', { textContent: br(dia) }), h('div', { className: 'mut', textContent: nomeSt }), acao));
-  if (st === 'aberto') out.push(h('div', { className: 'row' }, botao('Venda de peixe', () => { modo = 'venda'; desenhar(); }, { ariaPressed: String(modo === 'venda') }), botao('Serviços e despesas', () => { modo = 'gasto'; desenhar(); }, { ariaPressed: String(modo === 'gasto') })), modo === 'venda' ? formVenda() : formGasto());
+  if (st === 'aberto') out.push(h('div', { className: 'row' }, botao('Vendas', () => { modo = 'venda'; desenhar(); }, { ariaPressed: String(modo === 'venda') }), botao('Serviços e despesas', () => { modo = 'gasto'; desenhar(); }, { ariaPressed: String(modo === 'gasto') })), modo === 'venda' ? formVenda() : formGasto());
   if (st === 'aberto' && modo === 'venda') out.push(cardPeixes());
   const doDia = D.lancamentos.filter(x => x.data === dia);
   out.push(card(h('h2', { textContent: 'Lançamentos do dia' }), linha('Sortidos do dia', null, h('b', { textContent: R(soma(doDia.filter(x => x.peixe === 'Sortidos'))) })), doDia.length ? doDia.map(x => itemLanc(x, true)) : h('div', { className: 'mut', textContent: 'Nenhum lançamento.' })));
@@ -249,29 +273,41 @@ const situacao = () => escolha('Situação', [['1', 'Pago'], ['0', 'Pendente (fi
 async function lancar(form, dados) {
   form.querySelector('button.p').disabled = true;
   const d = dia;
-  if (!await tentar(() => store.gravar('lancamentos', null, { ...dados, data: d, autor: eu.id }), 'Lançado. Vai para a Gestão quando fechar o dia.')) form.querySelector('button.p').disabled = false;
+  if (!await tentar(() => store.gravar('lancamentos', null, { ...dados, data: d, autor: eu.id }), 'Feito ✅')) form.querySelector('button.p').disabled = false;
 }
 let sortido = false;
+// total calculado + valor que foi de fato cobrado (com atalhos para arredondar)
+function campoCobrado(id, inicial) {
+  const [rotulo, campo] = campoTxt('Valor cobrado (R$)', { id, inputMode: 'decimal', value: inicial || '' }), atalhos = h('div', { className: 'chips' });
+  const txt = v => v ? v.toFixed(2).replace('.', ',') : '';
+  const calculado = total => atalhos.replaceChildren(...[...new Set([total, Math.floor(total), Math.ceil(total)])].filter(v => v > 0 && total % 1).map(v => botao(R(v), () => campo.value = txt(v))));
+  return { nos: [rotulo, atalhos], campo, calculado, preencher: total => { campo.value = txt(total); calculado(total); } };
+}
 function formVenda() {
   const troca = h('div', { className: 'row' }, botao('Peixe', () => { sortido = false; desenhar(true); }, { ariaPressed: String(!sortido) }), botao('Sortidos', () => { sortido = true; desenhar(true); }, { ariaPressed: String(sortido) }));
-  if (!sortido && !D.peixes.length) return card(troca, h('div', { textContent: 'Adicione o primeiro peixe abaixo para lançar vendas.' }));
+  if (!sortido && !D.peixes.length) return card(troca, h('div', { textContent: 'Adicione o primeiro peixe em "Adicionar cultura e preços".' }));
   const [lp, peixe] = escolha('Peixe', D.peixes.map(p => [p.id, p.nome])), [lt, tab] = escolha('Preço', [['normal', 'Normal'], ['promo', 'Promocional']]);
   const [lk, kg] = campoTxt('Quilos', { id: 'kg', inputMode: 'decimal' }), [lv, valor] = campoTxt('Valor (R$)', { id: 'vs', inputMode: 'decimal' });
   const [ls, pago] = escolha('Pagamento', [['1', 'PG (pago)'], ['0', 'Fiado']]);
   const [lc, comp] = campoTxt('Nome de quem comprou', { id: 'comp', maxLength: 80, autocomplete: 'off' });
   const total = h('div', { className: 'big' }), sug = h('div', { className: 'chips' }), pergunta = h('div', { className: 'pergunta' });
   let outraPessoa = '';
+  const cob = campoCobrado('cob');
   const atual = () => { const p = D.peixes.find(x => x.id === peixe.value); return { p, promo: tab.value === 'promo' && !!p.promo, preco: tab.value === 'promo' && p.promo ? p.promo : p.normal }; };
   const usar = n => { comp.value = n; sug.replaceChildren(); pergunta.replaceChildren(); };
   const sugerir = () => { const t = semAcento(comp.value); sug.replaceChildren(...(t.length < 2 ? [] : nomesConhecidos().filter(n => semAcento(n).includes(t) && semAcento(n) !== t).slice(0, 6).map(n => botao(n, () => usar(n))))); pergunta.replaceChildren(); };
-  const f = h('form', { id: 'fvenda' }, troca, sortido ? lv : [h('div', { className: 'row' }, lp, lt), lk], ls, lc, sug, pergunta, total, h('button', { className: 'p', textContent: 'Lançar venda' }));
-  f.oninput = e => { if (!sortido) { const a = atual(); total.textContent = R(a.preco) + '/kg · ' + R(num(kg.value) * a.preco); } if (e?.target === comp) sugerir(); };
+  const f = h('form', { id: 'fvenda' }, troca, sortido ? lv : [h('div', { className: 'row' }, lp, lt), lk, total, ...cob.nos], ls, lc, sug, pergunta, h('button', { className: 'p', textContent: 'Lançar venda' }));
+  f.oninput = e => {
+    // o valor cobrado só é refeito quando muda o peixe, a tabela ou o peso
+    if (!sortido && (!e || [peixe, tab, kg].includes(e.target))) { const a = atual(), t = cent(num(kg.value) * a.preco); total.textContent = R(a.preco) + '/kg · Total ' + R(t); cob.preencher(t); }
+    if (e?.target === comp) sugerir();
+  };
   f.onsubmit = e => {
     e.preventDefault();
     const nome = comp.value.trim().replace(/\s+/g, ' '), n = semAcento(nome), fiado = pago.value === '0';
     let base;
     if (sortido) { const v = cent(num(valor.value)); if (!v) return alerta('Preencha o valor.'); base = { peixe: 'Sortidos', kg: 0, valor: v }; }
-    else { const a = atual(), q = num(kg.value); if (!q) return alerta('Preencha os quilos.'); base = { peixe: a.p.nome, preco: a.preco, promo: a.promo, kg: q, valor: cent(q * a.preco) }; }
+    else { const a = atual(), q = num(kg.value); if (!q) return alerta('Preencha os quilos.'); const v = cent(num(cob.campo.value)); if (!v) return alerta('Preencha o valor cobrado.'); base = { peixe: a.p.nome, preco: a.preco, promo: a.promo, kg: q, valor: v }; }
     if (fiado && !nome) return alerta('No fiado, escreva o nome de quem comprou.');
     const conhecidos = nomesConhecidos(), igual = conhecidos.find(x => semAcento(x) === n);
     const enviar = final => lancar(f, { tipo: 'peixe', ...base, desc: final, pagoEm: fiado ? null : dia });
@@ -297,7 +333,9 @@ let sel = null, cadAberto = false; // quadradinho escolhido: { tipo, id }
 function cardPeixes() {
   const outros = D.peixes.filter(p => icone(p.nome) === 'Outro');
   const tile = (tipo, rotulo, reg) => { const b = botao('', () => { sel = { tipo, id: reg?.id || null }; cadAberto = true; desenhar(true); }, { className: 'tile', ariaPressed: String(!!sel && sel.tipo === tipo && sel.id === (reg?.id || null)) }); b.append(desenhoPeixe(tipo), h('span', { textContent: rotulo }), h('small', { textContent: reg ? R(reg.normal) + '/kg' : 'adicionar' })); return b; };
-  const grade = h('div', { className: 'tiles' }, PADRAO.slice(0, 4).map(n => tile(n, n, D.peixes.find(p => semAcento(p.nome) === semAcento(n)))), outros.map(p => tile('Outro', p.nome, p)), tile('Outro', 'Outro'));
+  const grade = h('div', { className: 'tiles' }, PADRAO.slice(0, 4).map(n => tile(n, n, D.peixes.find(p => semAcento(p.nome) === semAcento(n)))), outros.map(p => tile('Outro', p.nome, p)),
+    EM_BREVE.map(n => { const b = botao('', () => alerta(n + ': em breve.'), { className: 'tile' }); b.append(desenhoPeixe(n), h('span', { textContent: n }), h('small', { textContent: 'em breve' })); return b; }),
+    tile('Outro', 'Outro'));
   let f = null;
   if (sel) {
     const reg = D.peixes.find(p => p.id === sel.id), txt = v => v ? String(v).replace('.', ',') : '';
@@ -307,7 +345,7 @@ function cardPeixes() {
     f = h('form', { id: 'fpeixe' }, h('h2', { textContent: reg?.nome || sel.tipo }), ln, h('div', { className: 'row' }, la, lb), h('button', { className: 'p', textContent: 'Salvar' }), reg ? botao('Retirar da lista', () => { sel = null; tentar(() => store.apagar('peixes', reg.id), 'Retirado.'); }) : null);
     f.onsubmit = e => { e.preventDefault(); if (!nome.value.trim() || !num(normal.value)) return alerta('Preencha o nome e o preço normal.'); if (semAcento(nome.value) === 'sortidos') return alerta('Sortidos já tem botão próprio na venda.'); const id = sel.id; sel = null; tentar(() => store.gravar('peixes', id, { nome: nome.value.trim(), normal: num(normal.value), promo: num(promo.value) }), 'Peixe salvo.'); };
   }
-  const d = h('details', { className: 'card', id: 'cad', open: cadAberto || !D.peixes.length }, h('summary', { textContent: 'Adicionar peixe e preços' }), grade, f);
+  const d = h('details', { className: 'card', id: 'cad', open: cadAberto || !D.peixes.length }, h('summary', { textContent: 'Adicionar cultura e preços' }), grade, f);
   d.ontoggle = () => cadAberto = d.open;
   return d;
 }
@@ -354,7 +392,7 @@ function faixa() {
 function graficos(F, v, g) {
   const rot = F.baldes.map(b => b[0]), e = F.baldes.map(([, i, f]) => soma(entre(v, i, f))), s = F.baldes.map(([, i, f]) => soma(entre(g, i, f))), l = e.map((x, k) => cent(x - s[k]));
   const legenda = (...p) => h('div', { className: 'legenda' }, p.map(([t, cor]) => { const i = h('i'); i.style.background = cor; return h('span', {}, i, t); }));
-  return [card(h('h2', { textContent: 'Receita e perda' }), legenda(['Receita', 'var(--in)'], ['Perda', 'var(--out)']), grafico(rot, [{ n: 'Receita', v: e, cor: 'var(--in)' }, { n: 'Perda', v: s, cor: 'var(--out)' }])),
+  return [card(h('h2', { textContent: 'Receita e despesa' }), legenda(['Receita', 'var(--in)'], ['Despesa', 'var(--out)']), grafico(rot, [{ n: 'Receita', v: e, cor: 'var(--in)' }, { n: 'Despesa', v: s, cor: 'var(--out)' }])),
     card(h('h2', { textContent: 'Lucro' }), legenda(['Lucro', 'var(--in)'], ['Prejuízo', 'var(--out)']), grafico(rot, [{ n: 'Lucro', v: l, cor: 'var(--acc)', corPonto: x => x < 0 ? 'var(--out)' : 'var(--in)' }]))];
 }
 function telaRelatorios() {
@@ -365,7 +403,7 @@ function telaRelatorios() {
     card(h('div', { className: 'mut', textContent: 'Lucro do período' }), h('div', { className: 'big ' + (lucro < 0 ? 'out' : 'in'), textContent: R(lucro) }), linha('Vendas', null, R(soma(v))), linha('Gastos', null, R(soma(g))), linha('Quilos vendidos', null, soma(v, 'kg').toLocaleString('pt-BR') + ' kg'), linha('Sortidos', null, R(soma(v.filter(x => x.peixe === 'Sortidos')))), linha('Fiado ainda não recebido', null, R(cent(v.reduce((s, x) => s + falta(x), 0))))),
     ...graficos(F, v, g),
     card(h('h2', { textContent: 'Evolução' }), tabela(['Período', 'Vendas', 'Gastos', 'Lucro'], F.baldes.map(([n, i, f]) => { const e = soma(entre(v, i, f)), s = soma(entre(g, i, f)); return [n, R(e), R(s), R(e - s)]; }))),
-    card(h('h2', { textContent: 'Por peixe' }), v.length ? tabela(['Peixe', 'Kg', 'Vendas', 'Kg em promo'], por(v, x => x.peixe).map(([n, l]) => [n, soma(l, 'kg').toLocaleString('pt-BR'), R(soma(l)), soma(l.filter(x => x.promo), 'kg').toLocaleString('pt-BR')])) : h('div', { className: 'mut', textContent: 'Sem vendas no período.' })),
+    card(h('h2', { textContent: 'Por produto' }), v.length ? tabela(['Produto', 'Kg', 'Vendas', 'Kg em promo'], por(v, x => x.peixe).map(([n, l]) => [n, soma(l, 'kg').toLocaleString('pt-BR'), R(soma(l)), soma(l.filter(x => x.promo), 'kg').toLocaleString('pt-BR')])) : h('div', { className: 'mut', textContent: 'Sem vendas no período.' })),
     card(h('h2', { textContent: 'Por tipo de gasto' }), g.length ? por(g, x => TIPO[x.tipo]).map(([n, l]) => linha(n, null, R(soma(l)))) : h('div', { className: 'mut', textContent: 'Sem gastos no período.' }))];
 }
 
