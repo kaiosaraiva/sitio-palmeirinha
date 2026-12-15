@@ -7,7 +7,7 @@ main,header,nav>div{max-width:620px;margin:auto;padding-left:max(16px,env(safe-a
 header{padding-top:calc(env(safe-area-inset-top) + 14px)}h1{margin:0;font-size:1.6rem}h2{margin:0;font-size:1.1rem}
 main{display:grid;gap:14px;padding-block:14px 100px}main>*,.card>*{min-width:0}
 nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
-nav>div{display:flex;gap:6px}nav button{font-size:.85rem;padding:10px 2px}
+nav>div{display:flex;gap:4px}nav button{font-size:.68rem;padding:10px 0;letter-spacing:-.02em;min-width:0;flex:1 1 auto;width:auto;padding-inline:3px;white-space:nowrap}
 .card,form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 120px;min-width:0}
 label{display:grid;gap:4px;font-size:.85rem;color:var(--mut)}
@@ -35,3 +35,8 @@ svg text{font-family:system-ui,sans-serif}
 a.botao{display:block;text-align:center;text-decoration:none;font-weight:600;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px}
 .selo{font-weight:700;color:var(--in)}.alerta{border:3px solid var(--out)}.alerta h2{color:var(--out)}
 .chave{display:flex;gap:10px;align-items:center;color:var(--fg)}.chave input{width:24px;height:24px;flex:none;accent-color:var(--acc)}.extra{display:grid;gap:10px}
+.col{display:grid;gap:14px}.col>*{min-width:0}
+.bloco summary{display:grid;gap:2px;cursor:pointer;font-weight:600}.bloco summary small{font-weight:400;color:var(--mut)}.bloco[open] summary{margin-bottom:6px}
+.barras{display:grid;gap:6px}.barra{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.82rem}
+.barra span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.barra .tr{height:20px;background:var(--line);border-radius:6px;overflow:hidden}
+.barra .pr{height:100%;background:var(--acc);border-radius:6px}.barra .pr.top{background:var(--in)}.barra b{font-variant-numeric:tabular-nums;text-align:right;min-width:74px}

@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.3.0';
+const VERSAO = '1.4.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -52,6 +52,23 @@ function devedores(lista) {
   }
   return [...m.values()].map(p => ({ ...p, total: cent(p.compras.reduce((s, x) => s + falta(x), 0)), compras: p.compras.sort((a, b) => a.data.localeCompare(b.data)) })).sort((a, b) => b.total - a.total);
 }
+const R0 = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+const kgTxt = v => (Math.round(v * 10) / 10).toLocaleString('pt-BR') + ' kg';
+function compradores(lista) {
+  const m = new Map();
+  for (const x of lista) if (venda(x) && semAcento(x.desc)) {
+    const k = semAcento(x.desc);
+    if (!m.has(k)) m.set(k, { nome: x.desc, valor: 0, n: 0, kg: 0, devendo: 0, tipos: new Map(), compras: [] });
+    const g = m.get(k);
+    g.valor = cent(g.valor + x.valor); g.n++; g.kg += x.kg || 0; g.devendo = cent(g.devendo + falta(x)); g.compras.push(x);
+    g.tipos.set(x.peixe || 'Venda', (g.tipos.get(x.peixe || 'Venda') || 0) + (x.kg || 0));
+  }
+  return [...m.values()];
+}
+const barras = linhas => {
+  const max = Math.max(...linhas.map(l => l.v), 1);
+  return h('div', { className: 'barras' }, linhas.map(l => { const pr = h('div', { className: 'pr' + (l.top ? ' top' : '') }); pr.style.width = (l.v > 0 ? Math.max(l.v / max * 100, 2) : 0) + '%'; return h('div', { className: 'barra' }, h('span', { textContent: l.r }), h('div', { className: 'tr' }, pr), h('b', { textContent: l.t })); }));
+};
 const nomesConhecidos = () => [...new Map(D.lancamentos.filter(x => venda(x) && x.desc).map(x => [semAcento(x.desc), x.desc])).values()];
 
 // quadradinhos dos peixes (desenhos próprios)
@@ -100,12 +117,13 @@ function grafico(rotulos, series) {
     balao.replaceChildren();
     if (aberto === i) return void (aberto = null);
     aberto = i;
-    const larg = 140, alt = 22 + series.length * 14, topo = Math.min(...series.map(s => y(s.v[i])));
+    const ex = series[0].extra?.(i), larg = 150, alt = 22 + series.length * 14 + (ex ? 14 : 0), topo = Math.min(...series.map(s => y(s.v[i])));
     const bx = Math.max(2, Math.min(W - larg - 2, x(i) - larg / 2)), by = topo - alt - 9 >= 1 ? topo - alt - 9 : Math.min(topo + 10, H - alt - 1);
     balao.append(el('line', { x1: x(i), x2: x(i), y1: T, y2: H - B, stroke: 'var(--acc)', 'stroke-dasharray': '3 3' }));
     for (const s of series) balao.append(el('circle', { cx: x(i), cy: y(s.v[i]), r: 6, fill: 'none', stroke: 'var(--acc)', 'stroke-width': 2 }));
     balao.append(el('rect', { x: bx, y: by, width: larg, height: alt, rx: 8, fill: '#4a2c18', stroke: '#c99a72', 'stroke-width': 1.5 }), el('text', { x: bx + 9, y: by + 14, 'font-size': 10, 'font-weight': 700, fill: '#fff6e6' }, rotulos[i]));
     series.forEach((s, k) => { const ly = by + 28 + k * 14, v = s.v[i], ruim = s.n === 'Despesa' || v < 0; balao.append(el('circle', { cx: bx + 12, cy: ly - 3.5, r: 3.5, fill: ruim ? '#ff8a75' : '#6fdc8c' }), el('text', { x: bx + 20, y: ly, 'font-size': 10, fill: '#fff6e6' }, (s.n === 'Lucro' && v < 0 ? 'Prejuízo' : s.n) + ' ' + R(Math.abs(v)))); });
+    if (ex) balao.append(el('text', { x: bx + 9, y: by + 28 + series.length * 14, 'font-size': 10, fill: '#e8d3bc' }, ex));
   };
   const vao = rotulos.length < 2 ? W : (W - L - 12) / (rotulos.length - 1);
   rotulos.forEach((r, i) => { const a = el('rect', { class: 'toque', x: x(i) - vao / 2, y: 0, width: vao, height: H, fill: 'transparent' }); a.addEventListener('click', () => mostrar(i)); svg.append(a); });
@@ -254,7 +272,7 @@ function telaDia() {
   out.push(h('div', { className: 'dias' }, DS.map((n, k) => { const d = mais(ini, k), s = estado(d); return botao(n + ' ' + (s === 'fechado' ? '✓' : s === 'aberto' ? '●' : ''), () => { dia = d; desenhar(); }, { ariaPressed: String(d === dia) }); })));
   const nomeSt = { novo: 'Dia não aberto', aberto: 'Dia aberto', fechado: 'Dia fechado e enviado' }[st];
   const acao = st === 'aberto'
-    ? botao('Fechar dia', () => tentar(async () => { await copiar(dia, D.lancamentos); await store.gravar('estados', dia, { status: 'fechado' }); }, 'Dia fechado. A Gestão já pode ver.'), { className: 'p' })
+    ? botao('Fechar dia', () => tentar(async () => { await copiar(dia, D.lancamentos); await store.gravar('estados', dia, { status: 'fechado' }); }, 'Dia fechado ✅'), { className: 'p' })
     : botao(st === 'novo' ? 'Abrir dia' : 'Reabrir dia para corrigir', () => tentar(async () => {
       const c = D.dias.find(x => x.id === dia);
       if (c) { const { id, ...d } = c; await store.gravar('dias', id, { ...d, emCorrecao: true, reaberto: true }); }
@@ -351,30 +369,66 @@ function cardPeixes() {
 }
 
 /* ---------- fiado ---------- */
+let buscaF = '', buscaG = '';
+function cardDevedor(p) {
+  const partes = [h('h2', { textContent: p.nome }), h('div', { className: 'big out', textContent: R(p.total) }), p.compras.map(x => linha(x.peixe || 'Venda', curto(x.data) + (falta(x) < x.valor ? ' · de ' + R(x.valor) : ''), R(falta(x))))];
+  if (campo()) {
+    const [lv, valor] = campoTxt('Pagou só uma parte (R$)', { inputMode: 'decimal' });
+    const pagar = v => tentar(() => receber(p.compras, v), 'Recebido. Entra no acerto desta semana.');
+    const f = h('form', {}, lv, h('button', { textContent: 'Receber esse valor' }));
+    f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v || v > p.total) return alerta('Digite um valor até ' + R(p.total) + '.'); pagar(v); };
+    partes.push(botao('PG (pagou tudo)', () => pagar(p.total), { className: 'p' }), f);
+  }
+  return card(...partes);
+}
 function telaFiado() {
   const lista = devedores(itens()), total = cent(lista.reduce((s, p) => s + p.total, 0));
-  return [card(h('div', { className: 'mut', textContent: 'Fiado a receber' }), h('div', { className: 'big', textContent: R(total) })),
-    ...lista.map(p => {
-      const partes = [h('h2', { textContent: p.nome }), h('div', { className: 'big out', textContent: R(p.total) }), p.compras.map(x => linha(x.peixe || 'Venda', curto(x.data) + (falta(x) < x.valor ? ' · de ' + R(x.valor) : ''), R(falta(x))))];
-      if (campo()) {
-        const [lv, valor] = campoTxt('Pagou só uma parte (R$)', { inputMode: 'decimal' });
-        const pagar = v => tentar(() => receber(p.compras, v), 'Recebido. Entra no acerto desta semana.');
-        const f = h('form', {}, lv, h('button', { textContent: 'Receber esse valor' }));
-        f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v || v > p.total) return alerta('Digite um valor até ' + R(p.total) + '.'); pagar(v); };
-        partes.push(botao('PG (pagou tudo)', () => pagar(p.total), { className: 'p' }), f);
-      }
-      return card(...partes);
-    }), lista.length ? null : card(h('div', { className: 'mut', textContent: 'Ninguém está devendo.' }))];
+  const [lb, busca] = campoTxt('Buscar pelo nome', { id: 'bf', type: 'search', value: buscaF, autocomplete: 'off' }), area = h('div', { className: 'col' });
+  const pintar = () => { const q = semAcento(buscaF), L = lista.filter(p => semAcento(p.nome).includes(q)); area.replaceChildren(...(L.length ? L.map(cardDevedor) : [card(h('div', { className: 'mut', textContent: lista.length ? 'Ninguém com esse nome.' : 'Ninguém está devendo.' }))])); };
+  busca.oninput = () => { buscaF = busca.value; pintar(); };
+  pintar();
+  return [card(h('div', { className: 'mut', textContent: 'Fiado a receber' }), h('div', { className: 'big', textContent: R(total) })), lista.length ? card(lb) : null, area];
 }
 
 /* ---------- telas da Gestão ---------- */
+function cardComparar(todos) {
+  const f = i => { const a = entre(todos, i, mais(i, 6)), v = soma(a.filter(venda)), g = soma(a.filter(x => !venda(x))); return { v, g, l: cent(v - g) }; };
+  const a = f(ini), b = f(mais(ini, -7));
+  const linhaC = (nome, x, y, altaBoa) => {
+    const d = cent(x - y), pct = y ? ' (' + Math.round(Math.abs(d) / Math.abs(y) * 100) + '%)' : '', bom = d === 0 ? '' : (d > 0) === altaBoa ? ' in' : ' out';
+    return linha(nome, 'semana anterior ' + R(y), h('div', {}, h('b', { textContent: R(x) }), h('div', { className: 'mut' + bom, textContent: d === 0 ? 'igual' : (d > 0 ? '↑ ' : '↓ ') + R(Math.abs(d)) + pct })));
+  };
+  return card(h('h2', { textContent: 'Comparado com a semana anterior' }), linhaC('Vendas', a.v, b.v, true), linhaC('Gastos', a.g, b.g, false), linhaC('Lucro', a.l, b.l, true));
+}
+function cardBusca(todos) {
+  const [lb, busca] = campoTxt('Buscar comprador pelo nome', { id: 'bg', type: 'search', value: buscaG, autocomplete: 'off' }), area = h('div', { className: 'col' }), todosC = compradores(todos);
+  const pintar = () => {
+    const q = semAcento(buscaG);
+    if (q.length < 2) return area.replaceChildren(h('div', { className: 'mut', textContent: 'Digite o nome para ver tudo que a pessoa comprou.' }));
+    const L = todosC.filter(c => semAcento(c.nome).includes(q)).sort((a, b) => b.valor - a.valor).slice(0, 5);
+    area.replaceChildren(...(L.length ? L.map(c => h('div', { className: 'col' }, linha(c.nome, c.n + ' compras · ' + kgTxt(c.kg) + ' · pago ' + R(cent(c.valor - c.devendo)), h('b', { textContent: R(c.valor) })), c.devendo > 0 ? h('div', { className: 'out', textContent: 'Deve ' + R(c.devendo) }) : null, h('div', { className: 'mut', textContent: 'Últimas compras' }), c.compras.sort((a, b) => b.data.localeCompare(a.data)).slice(0, 5).map(x => itemLanc(x, false)))) : [h('div', { className: 'mut', textContent: 'Ninguém com esse nome.' })]));
+  };
+  busca.oninput = () => { buscaG = busca.value; pintar(); };
+  pintar();
+  return card(h('h2', { textContent: 'Buscar comprador' }), lb, area);
+}
+const ultimoBackup = () => { try { return localStorage.getItem('sitio-backup') || ''; } catch { return ''; } };
+function exportarBackup() {
+  const blob = new Blob([JSON.stringify({ versao: VERSAO, ...D }, null, 1)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: 'sitio-backup-' + hoje() + '.json' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  try { localStorage.setItem('sitio-backup', hoje()); } catch {}
+  desenhar(true);
+}
 function telaPainel() {
   const todos = itens(), m = todos.filter(x => x.data.startsWith(hoje().slice(0, 7))), e = soma(m.filter(venda)), s = soma(m.filter(x => !venda(x)));
   const fiado = devedores(todos), semana = entre(todos, ini, mais(ini, 6)).sort((a, b) => b.data.localeCompare(a.data));
   const reab = D.dias.filter(d => d.reaberto && d.id >= ini && d.id <= mais(ini, 6));
-  return [semanaNav(), cardAcerto(), cardHistorico(),
+  const lembrete = dt(hoje()).getUTCDay() === 0 && ultimoBackup() !== hoje() ? card(h('div', { textContent: 'Domingo: guarde o backup da semana.' }), botao('Exportar backup agora', exportarBackup, { className: 'p' })) : null;
+  if (lembrete) lembrete.classList.add('aviso');
+  return [lembrete, semanaNav(), cardAcerto(), cardComparar(todos), cardHistorico(),
     card(h('h2', { textContent: 'Este mês' }), linha('Vendas (com fiado)', null, R(e)), linha('Gastos (com pendentes)', null, R(s)), linha('Lucro', null, h('b', { className: e < s ? 'out' : 'in', textContent: R(e - s) }))),
     fiado.length ? card(h('h2', { textContent: 'Fiado a receber' }), fiado.map(p => linha(p.nome, null, h('b', { textContent: R(p.total) })))) : null,
+    cardBusca(todos),
     card(h('h2', { textContent: 'Dias fechados da semana' }), reab.length ? h('div', { className: 'mut', textContent: 'Reabertos e corrigidos: ' + reab.map(d => curto(d.id) + (d.emCorrecao ? ' (em correção)' : '')).join(', ') }) : null,
       semana.length ? semana.map(x => itemLanc(x, false)) : h('div', { className: 'mut', textContent: 'Nada enviado nesta semana.' }))];
 }
@@ -405,6 +459,50 @@ function telaRelatorios() {
     card(h('h2', { textContent: 'Evolução' }), tabela(['Período', 'Vendas', 'Gastos', 'Lucro'], F.baldes.map(([n, i, f]) => { const e = soma(entre(v, i, f)), s = soma(entre(g, i, f)); return [n, R(e), R(s), R(e - s)]; }))),
     card(h('h2', { textContent: 'Por produto' }), v.length ? tabela(['Produto', 'Kg', 'Vendas', 'Kg em promo'], por(v, x => x.peixe).map(([n, l]) => [n, soma(l, 'kg').toLocaleString('pt-BR'), R(soma(l)), soma(l.filter(x => x.promo), 'kg').toLocaleString('pt-BR')])) : h('div', { className: 'mut', textContent: 'Sem vendas no período.' })),
     card(h('h2', { textContent: 'Por tipo de gasto' }), g.length ? por(g, x => TIPO[x.tipo]).map(([n, l]) => linha(n, null, R(soma(l)))) : h('div', { className: 'mut', textContent: 'Sem gastos no período.' }))];
+}
+
+/* ---------- estatísticas (só Gestão) ---------- */
+let anoEst = +hoje().slice(0, 4), escProd = 'total'; const abertosEst = new Set(['compradores']);
+const nomeMes = m => MES[+m.slice(5, 7) - 1] + '/' + m.slice(2, 4);
+const bloco = (id, titulo, resumo, ...conteudo) => {
+  const d = h('details', { className: 'card bloco', open: abertosEst.has(id) }, h('summary', {}, h('span', { textContent: titulo }), h('small', { textContent: resumo })), ...conteudo);
+  d.addEventListener('toggle', () => d.open ? abertosEst.add(id) : abertosEst.delete(id));
+  return d;
+};
+function telaEstatisticas() {
+  const vs = itens().filter(venda), ano = String(anoEst);
+  const navAno = h('div', { className: 'nav' }, botao('‹', () => { anoEst--; desenhar(true); }, { ariaLabel: 'Ano anterior' }), h('strong', { textContent: String(anoEst) }), botao('›', () => { if (anoEst < +hoje().slice(0, 4)) { anoEst++; desenhar(true); } }, { ariaLabel: 'Próximo ano', disabled: anoEst >= +hoje().slice(0, 4) }));
+  if (!vs.length) return [navAno, card(h('div', { className: 'mut', textContent: 'Ainda não há vendas fechadas para mostrar.' }))];
+  const top5 = l => compradores(l).sort((a, b) => b.valor - a.valor).slice(0, 5);
+  const listaTop = l => l.length ? l.map((c, i) => linha((i + 1) + '. ' + c.nome, c.n + ' compras · ' + kgTxt(c.kg), h('b', { textContent: R(c.valor) }))) : [h('div', { className: 'mut', textContent: 'Sem compradores com nome.' })];
+  const doAno = top5(vs.filter(x => x.data.startsWith(ano))), total = top5(vs);
+  // meses e semanas
+  const porMes = new Map(), nMes = new Map(), porSem = new Map();
+  for (const x of vs) { const m = x.data.slice(0, 7), s = segunda(x.data); porMes.set(m, cent((porMes.get(m) || 0) + x.valor)); nMes.set(m, (nMes.get(m) || 0) + 1); porSem.set(s, cent((porSem.get(s) || 0) + x.valor)); }
+  const meses = [...porMes.entries()].sort(), melhorMes = meses.reduce((a, b) => b[1] > a[1] ? b : a), semanas = [...porSem.entries()].sort((a, b) => b[1] - a[1]), melhorSem = semanas[0];
+  // produtos
+  const base = escProd === 'ano' ? vs.filter(x => x.data.startsWith(ano)) : vs, prod = new Map();
+  for (const x of base) { const k = x.peixe || 'Venda', g = prod.get(k) || { v: 0, kg: 0 }; g.v = cent(g.v + x.valor); g.kg += x.kg || 0; prod.set(k, g); }
+  const prods = [...prod.entries()].sort((a, b) => b[1].v - a[1].v);
+  // dia da semana
+  const dias = new Map(); for (const x of vs) { const d = dias.get(x.data) || { v: 0, kg: 0 }; d.v += x.valor; d.kg += x.kg || 0; dias.set(x.data, d); }
+  const sem = DS.map(() => ({ v: 0, kg: 0, n: 0 })); for (const [d, g] of dias) { const k = (dt(d).getUTCDay() + 6) % 7; sem[k].v += g.v; sem[k].kg += g.kg; sem[k].n++; }
+  const mediaV = sem.map(s => s.n ? s.v / s.n : 0), mediaK = sem.map(s => s.n ? s.kg / s.n : 0), topV = mediaV.indexOf(Math.max(...mediaV)), topK = mediaK.indexOf(Math.max(...mediaK));
+  // devedores
+  const comp = new Map(compradores(vs).map(c => [semAcento(c.nome), c])), dev = devedores(itens());
+  const tiposTxt = p => { const c = comp.get(semAcento(p.nome)); return c ? [...c.tipos.entries()].filter(([, k]) => k > 0).map(([n, k]) => n + ' ' + kgTxt(k)).join(' · ') || 'sem peso lançado' : ''; };
+  // valor médio por venda, por mês
+  const ult = meses.slice(-12), medio = ult.map(([m, v]) => cent(v / nMes.get(m)));
+  return [navAno,
+    bloco('compradores', 'Maiores compradores', 'Top 5 do ano e do total', h('h2', { textContent: 'Em ' + ano }), ...listaTop(doAno), h('h2', { textContent: 'No total' }), ...listaTop(total)),
+    bloco('melhor', 'Melhor mês e melhor semana', 'Mês: ' + nomeMes(melhorMes[0]) + ' · ' + R0(melhorMes[1]) + '  ·  Semana: ' + curto(melhorSem[0]) + ' · ' + R0(melhorSem[1]),
+      h('h2', { textContent: 'Meses' }), barras(meses.slice(-24).map(([m, v]) => ({ r: nomeMes(m), v, t: R0(v), top: m === melhorMes[0] }))),
+      h('h2', { textContent: 'Melhores semanas' }), barras(semanas.slice(0, 8).map(([s, v]) => ({ r: br(s).slice(0, 6) + s.slice(2, 4), v, t: R0(v), top: s === melhorSem[0] })))),
+    bloco('produto', 'Produto que mais vende', prods.length ? prods[0][0] + ' · ' + R0(prods[0][1].v) : 'Sem vendas', h('div', { className: 'row' }, botao('Total', () => { escProd = 'total'; desenhar(true); }, { ariaPressed: String(escProd === 'total') }), botao('Em ' + ano, () => { escProd = 'ano'; desenhar(true); }, { ariaPressed: String(escProd === 'ano') })),
+      prods.length ? [barras(prods.map(([n, g], i) => ({ r: n, v: g.v, t: R0(g.v), top: i === 0 }))), h('div', { className: 'mut', textContent: prods.map(([n, g]) => n + ' ' + kgTxt(g.kg)).join(' · ') })] : h('div', { className: 'mut', textContent: 'Sem vendas neste ano.' })),
+    bloco('dia', 'Dia da semana', 'Mais vende: ' + DS[topV] + ' (' + R0(mediaV[topV]) + ')', h('div', { className: 'mut', textContent: 'Média dos dias em que houve venda.' }), h('h2', { textContent: 'Valor médio' }), barras(DS.map((n, k) => ({ r: n, v: mediaV[k], t: R0(mediaV[k]), top: k === topV }))), h('h2', { textContent: 'Quilos médios' }), barras(DS.map((n, k) => ({ r: n, v: mediaK[k], t: kgTxt(mediaK[k]), top: k === topK })))),
+    bloco('devedores', 'Devedores', dev.length ? dev.length + (dev.length === 1 ? ' pessoa · ' : ' pessoas · ') + R(cent(dev.reduce((s, p) => s + p.total, 0))) : 'Ninguém devendo', ...(dev.length ? dev.map(p => linha(p.nome, tiposTxt(p), h('b', { className: 'out', textContent: R(p.total) }))) : [h('div', { className: 'mut', textContent: 'Ninguém está devendo.' })])),
+    bloco('medio', 'Valor médio de uma venda', 'Último mês: ' + R(medio.at(-1)), h('div', { className: 'mut', textContent: 'Um ponto por mês, últimos 12 meses.' }), ...grafico(ult.map(([m]) => nomeMes(m)), [{ n: 'Valor médio', v: medio, cor: 'var(--acc)', extra: i => nMes.get(ult[i][0]) + ' vendas' }]))];
 }
 
 /* ---------- telas comuns ---------- */
@@ -440,10 +538,7 @@ function telaAjustes() {
   const opc = (titulo, chave, lista) => h('div', {}, h('div', { className: 'mut', textContent: titulo }), h('div', { className: 'row' }, lista.map(([v, t]) => botao(t, () => { pref[chave] = v; aplicarPref(); desenhar(); }, { ariaPressed: String(pref[chave] === v) }))));
   const out = [card(h('h2', { textContent: 'Aparência' }), opc('Tema', 'tema', [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]), opc('Tamanho do texto', 'texto', [['100', 'Normal'], ['115', 'Grande'], ['132', 'Muito grande']]), opc('Manter a tela ligada', 'tela', [[false, 'Não'], [true, 'Sim']]))];
   out.push(card(h('h2', { textContent: eu.nome }), h('div', { className: 'mut', textContent: 'Usuário ' + eu.usuario + ' · ' + (campo() ? 'Campo' : 'Gestão') }), botao('Sair da conta', () => store.sair())));
-  out.push(card(h('h2', { textContent: 'Dados' }), botao('Exportar backup', () => {
-    const blob = new Blob([JSON.stringify({ versao: VERSAO, ...D }, null, 1)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: 'sitio-backup-' + hoje() + '.json' });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  })));
+  out.push(card(h('h2', { textContent: 'Dados' }), ultimoBackup() ? h('div', { className: 'mut', textContent: 'Último backup: ' + br(ultimoBackup()) }) : null, botao('Exportar backup', exportarBackup)));
   if (D.usuarios) out.push(cardUsuarios());
   out.push(card(h('h2', { textContent: 'Versão ' + VERSAO }), botao('Procurar atualização', async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update().catch(() => {}); if (!r?.waiting && !r?.installing) alerta('Você já está na versão mais recente.'); })));
   return out;
@@ -498,14 +593,14 @@ function cardUsuarios() {
 function desenhar(forcar) {
   if (!eu) return;
   if (!forcar && (document.activeElement?.matches?.('input,select'))) return; // não apaga o que está sendo digitado
-  const abas = campo() ? [['dia', 'Hoje'], ['fiado', 'Fiado'], ['acerto', 'Acerto'], ['cal', 'Calendário'], ['aj', 'Ajustes']] : [['painel', 'Painel'], ['rel', 'Relatórios'], ['cal', 'Calendário'], ['aj', 'Ajustes']];
+  const abas = campo() ? [['dia', 'Hoje'], ['fiado', 'Fiado'], ['acerto', 'Acerto'], ['cal', 'Agenda'], ['aj', 'Ajustes']] : [['painel', 'Painel'], ['rel', 'Relatórios'], ['est', 'Estatísticas'], ['cal', 'Agenda'], ['aj', 'Ajustes']];
   if (!abas.some(a => a[0] === aba)) aba = abas[0][0];
   header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), h('div', { className: 'mut', textContent: eu.nome + ' · ' + (campo() ? 'Campo' : 'Gestão') + (teste ? ' · MODO TESTE' : '') }));
   nav.hidden = false;
   nav.firstElementChild.replaceChildren(...abas.map(([k, t]) => botao(t, () => { aba = k; desenhar(true); scrollTo(0, 0); }, { ariaPressed: String(aba === k) })));
   const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
   if (!precisa.every(c => prontos.has(c))) return main.replaceChildren(h('p', { textContent: erroDados ? 'Não foi possível carregar. Confira a internet e abra o app de novo.' : 'Carregando…' }));
-  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], painel: telaPainel, rel: telaRelatorios, cal: telaCalendario, aj: telaAjustes }[aba]();
+  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], painel: telaPainel, rel: telaRelatorios, est: telaEstatisticas, cal: telaCalendario, aj: telaAjustes }[aba]();
   const avisos = [];
   if (campo()) {
     const esquecidos = D.estados.filter(e => e.status === 'aberto' && e.id < hoje()).map(e => e.id).sort();
