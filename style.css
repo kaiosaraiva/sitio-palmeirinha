@@ -40,3 +40,40 @@ a.botao{display:block;text-align:center;text-decoration:none;font-weight:600;col
 .barras{display:grid;gap:6px}.barra{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.82rem}
 .barra span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.barra .tr{height:20px;background:var(--line);border-radius:6px;overflow:hidden}
 .barra .pr{height:100%;background:var(--acc);border-radius:6px}.barra .pr.top{background:var(--in)}.barra b{font-variant-numeric:tabular-nums;text-align:right;min-width:74px}
+
+/* 1.5 agenda */
+.agenda{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}.agenda>*{min-width:0}
+.dias .dia{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;padding:4px 3px;text-align:center;font-weight:400;overflow:hidden}
+.dias .dia b{font-size:.8rem;font-weight:600}
+.dias .dia[aria-pressed=true]{background:var(--card);color:var(--fg);border:2px solid var(--acc)}
+.dias .dia.hoje b{color:var(--acc);text-decoration:underline}
+.chips{display:flex;flex-direction:column;gap:2px;min-width:0}
+.chips i{display:block;height:5px;border-radius:3px;background:var(--c);font-size:0;font-style:normal;overflow:hidden}
+.chips small{font-size:.6rem;line-height:1;color:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:.8rem;color:var(--mut)}
+.leg span{display:inline-flex;align-items:center;gap:5px}.leg i,.pt{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c)}.pt{margin-right:6px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:6px}
+.cores button{padding:0;height:36px;background:var(--c);border:3px solid transparent;border-radius:50%}
+.cores button[aria-pressed=true]{background:var(--c);border-color:var(--fg);box-shadow:0 0 0 2px var(--card) inset}
+form#fev{display:grid;gap:10px}
+@media (min-width:700px){.chips i{height:auto;font-size:.72rem;line-height:1.25;color:#fff;padding:1px 4px;text-align:left;white-space:nowrap;text-overflow:ellipsis}.dias .dia{align-items:stretch}.dias .dia b{text-align:left;padding-left:2px}}
+@media (min-width:760px){
+ body.gestao main,body.gestao header,body.gestao nav>div{max-width:1000px}
+ body.gestao .dias .dia{min-height:clamp(64px,11vh,130px)}
+}
+@media (min-width:760px) and (max-width:1099px){
+ .agenda{grid-template-columns:1fr 1fr;grid-template-areas:"prox prox" "esq esq" "lista form"}
+ .agenda-prox{grid-area:prox}.agenda-esq{grid-area:esq}.agenda-lista{grid-area:lista}.agenda-form{grid-area:form}
+}
+@media (min-width:1100px){
+ body.gestao{padding-left:200px}
+ body.gestao nav{inset:0 auto 0 0;width:200px;border-top:0;border-right:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 90px) 0 0}
+ body.gestao nav>div{max-width:none;flex-direction:column;gap:8px;padding:0 12px}
+ body.gestao nav button{flex:none;font-size:1rem;padding:14px 10px;text-align:left}
+ body.gestao main,body.gestao header{max-width:1120px}
+ body.gestao main{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;padding-bottom:40px}
+ body.gestao main>.agenda,body.gestao main>.aviso,body.gestao main>.alerta,body.gestao main>.nav,body.gestao main>.row,body.gestao main>p{grid-column:1/-1}
+ .agenda{grid-template-columns:1.7fr 1fr;grid-template-rows:auto auto 1fr;grid-template-areas:"esq prox" "esq lista" "esq form";align-items:start}
+ .agenda-prox{grid-area:prox}.agenda-esq{grid-area:esq}.agenda-lista{grid-area:lista}.agenda-form{grid-area:form}
+ body.gestao .dias .dia{min-height:clamp(80px,13vh,150px)}
+}

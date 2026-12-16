@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.4.0';
+const VERSAO = '1.5.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -506,38 +506,66 @@ function telaEstatisticas() {
 }
 
 /* ---------- telas comuns ---------- */
-let mesCal = hoje().slice(0, 7), diaCal = null;
-const proximos = () => D.eventos.filter(e => e.data >= hoje() && e.data <= mais(hoje(), 14)).sort((a, b) => a.data.localeCompare(b.data));
+let mesCal = hoje().slice(0, 7), diaCal = null, editando = null, rasc = { titulo: '', data: '', ate: '', cor: 0, manual: false };
+const DSD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const CORES = [['Verde', '#2c7a3f'], ['Azul', '#2f6fb0'], ['Laranja', '#c4661a'], ['Vermelho', '#b3362a'], ['Roxo', '#7b4ea3'], ['Rosa', '#c2457f'], ['Turquesa', '#1f8a8a'], ['Dourado', '#8f6f12']];
+const corEv = e => Number.isInteger(e.cor) && CORES[e.cor] ? e.cor : ({ promocao: 2, alevinos: 1, pronto: 0 }[e.tipo] ?? 7);
+const fimEv = e => e.ate && e.ate > e.data ? e.ate : e.data;
+const evNoDia = d => D.eventos.filter(e => e.data <= d && fimEv(e) >= d).sort((a, b) => a.data.localeCompare(b.data) || a.titulo.localeCompare(b.titulo));
+const proximos = () => { const a = hoje(), b = mais(a, 6); return D.eventos.filter(e => e.data <= b && fimEv(e) >= a).sort((x, y) => x.data.localeCompare(y.data)); };
+const cor = (el, e) => { el.style.setProperty('--c', CORES[corEv(e)][1]); return el; };
+const quando = e => { const fim = fimEv(e); return fim > e.data ? curto(e.data) + ' até ' + curto(fim) : curto(e.data); };
+const rotuloDia = d => d === hoje() ? 'Hoje' : d === mais(hoje(), 1) ? 'Amanhã' : DSD[dt(d).getUTCDay()] + ' ' + curto(d);
+const cardProximos = () => { const l = proximos(); return h('section', { className: 'card agenda-prox' }, h('h2', { textContent: 'Próximos 7 dias' }),
+  l.length ? l.map(e => h('div', { className: 'item' }, h('div', {}, h('span', { className: 'pt' }, ...[]), e.titulo), h('div', { className: 'mut', textContent: e.data <= hoje() ? (fimEv(e) > e.data ? 'até ' + curto(fimEv(e)) : 'Hoje') : rotuloDia(e.data) + (fimEv(e) > e.data ? ' – ' + curto(fimEv(e)) : '') }))).map((it, k) => { cor(it.firstChild.firstChild, l[k]); return it; }) : h('div', { className: 'mut', textContent: 'Nada marcado nos próximos 7 dias.' })); };
 function telaCalendario() {
-  const i = mesCal + '-01', vazios = (dt(i).getUTCDay() + 6) % 7, dias = +mais(maisMeses(i, 1), -1).slice(8);
-  const grade = h('div', { className: 'dias' }, DS.map(d => h('div', { className: 'mut', textContent: d })), Array.from({ length: vazios }, () => h('div')),
-    Array.from({ length: dias }, (_, k) => { const d = mais(i, k), tem = D.eventos.some(e => e.data === d); return botao((k + 1) + (tem ? ' ●' : ''), () => { diaCal = diaCal === d ? null : d; desenhar(); }, { ariaPressed: String(diaCal === d) }); }));
-  const lista = D.eventos.filter(e => diaCal ? e.data === diaCal : e.data.startsWith(mesCal)).sort((a, b) => a.data.localeCompare(b.data));
-  const [lt, tipo] = escolha('O que é', [['evento', 'Evento'], ['promocao', 'Promoção'], ['alevinos', 'Soltura de alevinos']]);
-  const [ld, data] = campoTxt('Data', { id: 'ed', type: 'date', value: diaCal || hoje(), required: true });
-  const [ln, titulo] = campoTxt('Descrição', { id: 'et', maxLength: 80 });
-  const [lp, peixe] = campoTxt('Tipo de peixe', { id: 'ep', maxLength: 40 }), [lq, qtd] = campoTxt('Quantidade', { id: 'eq', inputMode: 'numeric' });
-  const [lm, meses] = campoTxt('Prontos em quantos meses', { id: 'em', inputMode: 'numeric' }), [lr, prev] = campoTxt('Ou a data prevista', { id: 'er', type: 'date' });
-  const ale = h('div', { hidden: true }, h('div', { className: 'row' }, lp, lq), h('div', { className: 'row' }, lm, lr));
-  tipo.onchange = () => { ale.hidden = tipo.value !== 'alevinos'; ln.hidden = !ale.hidden; };
-  const f = h('form', { id: 'fev' }, h('h2', { textContent: 'Adicionar' }), lt, ld, ln, ale, h('button', { className: 'p', textContent: 'Salvar no calendário' }));
+  const i = mesCal + '-01', vazios = dt(i).getUTCDay(), dias = +mais(maisMeses(i, 1), -1).slice(8);
+  const nomes = [...new Set(D.eventos.map(e => e.titulo))].sort((a, b) => a.localeCompare(b));
+  const grade = h('div', { className: 'dias' }, DSD.map(d => h('div', { className: 'mut', textContent: d })), Array.from({ length: vazios }, () => h('div')),
+    Array.from({ length: dias }, (_, k) => {
+      const d = mais(i, k), ev = evNoDia(d);
+      const chips = h('span', { className: 'chips' }, ev.slice(0, 3).map(e => { const c = h('i', { textContent: e.titulo }); return cor(c, e); }), ev.length > 3 ? h('small', { textContent: '+' + (ev.length - 3) }) : null);
+      return h('button', { type: 'button', className: 'dia' + (d === hoje() ? ' hoje' : ''), ariaPressed: String(diaCal === d), ariaLabel: (k + 1) + (ev.length ? ', ' + ev.map(e => e.titulo).join(', ') : ''), onclick: () => { diaCal = diaCal === d ? null : d; if (!editando && diaCal) { rasc.data = diaCal; if (rasc.ate && rasc.ate < rasc.data) rasc.ate = ''; } desenhar(); } }, h('b', { textContent: k + 1 }), chips);
+    }));
+  const usadas = [...new Set(D.eventos.filter(e => e.data.startsWith(mesCal) || fimEv(e).startsWith(mesCal)).map(corEv))];
+  const legenda = h('div', { className: 'leg' }, usadas.map(c => { const n = [...new Set(D.eventos.filter(e => corEv(e) === c).map(e => e.titulo))]; const s = h('span', {}, h('i'), n.slice(0, 2).join(', ') + (n.length > 2 ? '…' : '')); s.firstChild.style.setProperty('--c', CORES[c][1]); return s; }));
+  const lista = diaCal ? evNoDia(diaCal) : D.eventos.filter(e => e.data.startsWith(mesCal) || fimEv(e).startsWith(mesCal)).sort((a, b) => a.data.localeCompare(b.data));
+  if (!rasc.data) rasc.data = diaCal || hoje();
+  const [ld, data] = campoTxt('Dia', { id: 'ed', type: 'date', value: rasc.data, required: true });
+  const [la, ate] = campoTxt('Até o dia (se durar mais de um dia)', { id: 'ea', type: 'date', value: rasc.ate });
+  const [ln, titulo] = campoTxt('Nome do evento', { id: 'et', maxLength: 60, value: rasc.titulo, autocomplete: 'off' });
+  titulo.setAttribute('list', 'nomes-ev');
+  const cores = h('div', { className: 'cores', role: 'group', ariaLabel: 'Cor' }), pintar = () => [...cores.children].forEach((b, k) => b.setAttribute('aria-pressed', String(rasc.cor === k)));
+  CORES.forEach(([n, c], k) => { const b = botao('', () => { rasc.cor = k; rasc.manual = true; pintar(); }, { ariaLabel: n, title: n }); b.style.setProperty('--c', c); cores.append(b); }); pintar();
+  data.oninput = () => { rasc.data = data.value; }; ate.oninput = () => { rasc.ate = ate.value; };
+  titulo.oninput = () => { rasc.titulo = titulo.value; if (!rasc.manual) { const k = D.eventos.find(e => quaseIgual(e.titulo, titulo.value)); if (k) { rasc.cor = corEv(k); pintar(); } } };
+  const sair = () => { editando = null; rasc = { titulo: '', data: diaCal || '', ate: '', cor: 0, manual: false }; desenhar(); };
+  const f = h('form', { id: 'fev', className: 'agenda-form' }, h('h2', { textContent: editando ? 'Corrigir evento' : 'Adicionar' }), ln, h('datalist', { id: 'nomes-ev' }, nomes.map(n => h('option', { value: n }))), ld, la, h('div', {}, h('div', { className: 'mut', textContent: 'Cor' }), cores), h('button', { className: 'p', textContent: editando ? 'Salvar a correção' : 'Salvar no calendário' }), editando ? botao('Cancelar', sair) : null);
   f.onsubmit = e => {
     e.preventDefault();
-    if (tipo.value !== 'alevinos') { if (!titulo.value.trim()) return alerta('Escreva a descrição.'); return tentar(() => store.gravar('eventos', null, { data: data.value, titulo: titulo.value.trim(), tipo: tipo.value, autor: eu.id }), 'Salvo.'); }
-    const n = Math.round(num(meses.value)), pronto = prev.value || (n ? maisMeses(data.value, n) : '');
-    if (!peixe.value.trim() || !pronto) return alerta('Informe o peixe e a previsão.');
-    const det = [peixe.value.trim(), qtd.value.trim() && qtd.value.trim() + ' alevinos'].filter(Boolean).join(', ');
-    tentar(async () => { await store.gravar('eventos', null, { data: data.value, titulo: 'Soltura: ' + det, tipo: 'alevinos', autor: eu.id }); await store.gravar('eventos', null, { data: pronto, titulo: 'Previsão de peixes prontos: ' + det, tipo: 'pronto', autor: eu.id }); }, 'Soltura e previsão salvas.');
+    if (!titulo.value.trim()) return alerta('Escreva o nome do evento.');
+    if (!data.value) return alerta('Escolha o dia.');
+    if (ate.value && ate.value < data.value) return alerta('O "até o dia" não pode ser antes do dia.');
+    const ev = { data: data.value, ate: ate.value && ate.value > data.value ? ate.value : data.value, titulo: titulo.value.trim(), cor: rasc.cor, autor: editando ? (editando.autor || eu.id) : eu.id };
+    const id = editando ? editando.id : null;
+    tentar(async () => { await store.gravar('eventos', id, ev); editando = null; rasc = { titulo: '', data: diaCal || '', ate: '', cor: 0, manual: false }; }, 'Salvo.');
   };
-  return [h('div', { className: 'nav' }, botao('‹', () => { mesCal = maisMeses(i, -1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Mês anterior' }), h('strong', { textContent: MES[+mesCal.slice(5) - 1] + ' ' + mesCal.slice(0, 4) }), botao('›', () => { mesCal = maisMeses(i, 1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Próximo mês' })),
-    card(grade),
-    card(h('h2', { textContent: diaCal ? br(diaCal) : 'Neste mês' }), lista.length ? lista.map(ev => { let ok = false; return linha(ev.titulo, br(ev.data), botao('Excluir', e => { if (!ok) { ok = true; e.target.textContent = 'Confirmar'; } else tentar(() => store.apagar('eventos', ev.id)); })); }) : h('div', { className: 'mut', textContent: 'Nada marcado.' })),
-    f];
+  const item = ev => { let ok = false; return h('div', { className: 'item' }, h('div', {}, h('div', {}, cor(h('span', { className: 'pt' }), ev), ev.titulo), h('div', { className: 'mut', textContent: quando(ev) })),
+    h('div', {}, botao('Corrigir', () => { editando = ev; rasc = { titulo: ev.titulo, data: ev.data, ate: ev.ate && ev.ate > ev.data ? ev.ate : '', cor: corEv(ev), manual: true }; desenhar(); scrollTo(0, document.body.scrollHeight); }), botao('Excluir', e => { if (!ok) { ok = true; e.target.textContent = 'Confirmar'; } else tentar(() => store.apagar('eventos', ev.id)); }))); };
+  return [h('div', { className: 'agenda' }, cardProximos(),
+    h('div', { className: 'agenda-esq' }, h('div', { className: 'nav' }, botao('‹', () => { mesCal = maisMeses(i, -1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Mês anterior' }), h('strong', { textContent: MES[+mesCal.slice(5) - 1] + ' ' + mesCal.slice(0, 4) }), botao('›', () => { mesCal = maisMeses(i, 1).slice(0, 7); diaCal = null; desenhar(); }, { ariaLabel: 'Próximo mês' })), card(grade, legenda)),
+    h('section', { className: 'card agenda-lista' }, h('h2', { textContent: diaCal ? br(diaCal) : 'Neste mês' }), ...(lista.length ? lista.map(item) : [h('div', { className: 'mut', textContent: 'Nada marcado.' })])),
+    f)];
 }
 function telaAjustes() {
   const opc = (titulo, chave, lista) => h('div', {}, h('div', { className: 'mut', textContent: titulo }), h('div', { className: 'row' }, lista.map(([v, t]) => botao(t, () => { pref[chave] = v; aplicarPref(); desenhar(); }, { ariaPressed: String(pref[chave] === v) }))));
   const out = [card(h('h2', { textContent: 'Aparência' }), opc('Tema', 'tema', [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]), opc('Tamanho do texto', 'texto', [['100', 'Normal'], ['115', 'Grande'], ['132', 'Muito grande']]), opc('Manter a tela ligada', 'tela', [[false, 'Não'], [true, 'Sim']]))];
   out.push(card(h('h2', { textContent: eu.nome }), h('div', { className: 'mut', textContent: 'Usuário ' + eu.usuario + ' · ' + (campo() ? 'Campo' : 'Gestão') }), botao('Sair da conta', () => store.sair())));
+  { const [l1, s0] = campoTxt('Senha atual', { id: 'sp0', type: 'password', autocomplete: 'current-password' }), [l2, s1] = campoTxt('Senha nova (6 ou mais)', { id: 'sp1', type: 'password', autocomplete: 'new-password' }), [l3, s2] = campoTxt('Repita a senha nova', { id: 'sp2', type: 'password', autocomplete: 'new-password' });
+    const fs = h('form', { id: 'fsenha' }, h('h2', { textContent: 'Trocar minha senha' }), l1, l2, l3, h('button', { className: 'p', textContent: 'Trocar senha' }));
+    fs.onsubmit = async e => { e.preventDefault(); if (s1.value.length < 6) return alerta('A senha nova precisa de 6 caracteres ou mais.'); if (s1.value !== s2.value) return alerta('As senhas novas não são iguais.');
+      try { await store.trocarSenha(s0.value, s1.value); fs.reset(); alerta('Senha trocada ✅'); } catch { alerta('Senha atual incorreta, ou sem internet.'); } };
+    out.push(fs); }
   out.push(card(h('h2', { textContent: 'Dados' }), ultimoBackup() ? h('div', { className: 'mut', textContent: 'Último backup: ' + br(ultimoBackup()) }) : null, botao('Exportar backup', exportarBackup)));
   if (D.usuarios) out.push(cardUsuarios());
   out.push(card(h('h2', { textContent: 'Versão ' + VERSAO }), botao('Procurar atualização', async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update().catch(() => {}); if (!r?.waiting && !r?.installing) alerta('Você já está na versão mais recente.'); })));
@@ -601,13 +629,14 @@ function desenhar(forcar) {
   const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
   if (!precisa.every(c => prontos.has(c))) return main.replaceChildren(h('p', { textContent: erroDados ? 'Não foi possível carregar. Confira a internet e abra o app de novo.' : 'Carregando…' }));
   const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], painel: telaPainel, rel: telaRelatorios, est: telaEstatisticas, cal: telaCalendario, aj: telaAjustes }[aba]();
+  document.body.classList.toggle('gestao', !campo());
   const avisos = [];
   if (campo()) {
     const esquecidos = D.estados.filter(e => e.status === 'aberto' && e.id < hoje()).map(e => e.id).sort();
     if (esquecidos.length) avisos.push(h('section', { className: 'card alerta' }, h('h2', { textContent: '⚠ Dia sem fechar' }), h('div', { textContent: 'A Gestão ainda não recebeu: ' + esquecidos.map(curto).join(', ') }), botao('Ir para ' + curto(esquecidos[0]), () => { dia = esquecidos[0]; ini = segunda(dia); aba = 'dia'; desenhar(true); scrollTo(0, 0); })));
   }
   if (novaVersao) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Nova versão disponível.' }), botao('Atualizar', () => novaVersao.postMessage('atualizar'), { className: 'p' })));
-  if (aba === abas[0][0] && proximos().length) avisos.push(h('section', { className: 'card aviso' }, h('h2', { textContent: 'Chegando' }), proximos().map(e => linha(e.titulo, null, curto(e.data)))));
+  const hojeEv = evNoDia(hoje()); if (aba === abas[0][0] && hojeEv.length) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Hoje na agenda: ' + hojeEv.map(e => e.titulo).join(', ') })));
   main.replaceChildren(...avisos, ...tela.filter(Boolean));
 }
 // depois de salvar, o foco sai do campo e a tela se atualiza
@@ -646,5 +675,5 @@ if ('serviceWorker' in navigator) {
 }
 try {
   store = await criarStore();
-  store.aoMudarUsuario(u => { eu = u; aba = null; if (u) { assinar(); desenhar(true); } else { parar.forEach(p => p()); parar = []; telaEntrada(); } });
+  store.aoMudarUsuario(u => { eu = u; aba = null; if (u) { assinar(); desenhar(true); } else { document.body.classList.remove('gestao'); parar.forEach(p => p()); parar = []; telaEntrada(); } });
 } catch { main.textContent = 'Sem conexão. Confira a internet e abra o app de novo.'; }
