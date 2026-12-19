@@ -32,5 +32,6 @@ service cloud.firestore {
     match /acertos/{id}     { allow read: if ativo(); allow write: if ativo() && get(userPath()).data.perfil == 'gestao'; }
     match /peixes/{id}      { allow read, write: if ativo(); }
     match /eventos/{id}     { allow read, write: if ativo(); }
+    match /cavalos/{id}     { allow read, write: if ativo(); }
   }
 }

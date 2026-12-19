@@ -1,4 +1,4 @@
-# Sítio Palmeirinha 1.5
+# Sítio Palmeirinha 1.6
 
 Faça de preferência num computador. Siga na ordem.
 

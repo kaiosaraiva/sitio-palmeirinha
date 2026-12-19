@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.5.0';
+const VERSAO = '1.6.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -557,6 +557,63 @@ function telaCalendario() {
     h('section', { className: 'card agenda-lista' }, h('h2', { textContent: diaCal ? br(diaCal) : 'Neste mês' }), ...(lista.length ? lista.map(item) : [h('div', { className: 'mut', textContent: 'Nada marcado.' })])),
     f)];
 }
+/* ---------- tela inicial, números e cavalos (1.6) ---------- */
+function telaInicio() {
+  const itens = campo() ? [['dia', 'Hoje', '☀️'], ['fiado', 'Fiado', '📒'], ['acerto', 'Acerto', '🤝'], ['cal', 'Agenda', '📅'], ['cav', 'Cavalos', '🐴'], ['aj', 'Ajustes', '⚙️']]
+    : [['painel', 'Painel', '📊'], ['num', 'Números', '📈'], ['cal', 'Agenda', '📅'], ['cav', 'Cavalos', '🐴'], ['aj', 'Ajustes', '⚙️']];
+  return [h('div', { className: 'inicio' }, itens.map(([k, t, ic]) => h('button', { type: 'button', onclick: () => { aba = k; desenhar(true); scrollTo(0, 0); } }, h('span', { className: 'ic', textContent: ic }), t)))];
+}
+let numAba = 'rel';
+function telaNumeros() {
+  return [h('div', { className: 'row' }, botao('Relatórios', () => { numAba = 'rel'; desenhar(true); }, { ariaPressed: String(numAba === 'rel') }), botao('Estatísticas', () => { numAba = 'est'; desenhar(true); }, { ariaPressed: String(numAba === 'est') })),
+    ...(numAba === 'rel' ? telaRelatorios() : telaEstatisticas())];
+}
+let cavSel = null;
+const PELAGENS = ['Alazão', 'Baio', 'Castanho', 'Tordilho', 'Preto', 'Pampa', 'Rosilho', 'Lobuno', 'Palomino'];
+function idadeTxt(n) {
+  if (!n) return '';
+  const a = dt(n), b = dt(hoje()); let m = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth(); if (b.getUTCDate() < a.getUTCDate()) m--;
+  if (b < a) return '';
+  if (m < 1) { const d = Math.round((b - a) / 864e5); return d === 0 ? 'nasceu hoje' : d + (d === 1 ? ' dia' : ' dias'); }
+  const an = Math.floor(m / 12), me = m % 12;
+  return [an && an + (an === 1 ? ' ano' : ' anos'), me && me + (me === 1 ? ' mês' : ' meses')].filter(Boolean).join(' e ');
+}
+function arvore(c) {
+  const no = (cl, rot, t) => h('div', { className: 'no ' + cl }, h('small', { textContent: rot }), h('b', { textContent: t || '—' }));
+  return h('div', { className: 'arv' }, no('a0', 'Cavalo', c.nome), no('a1', 'Pai', c.pai), no('a2', 'Mãe', c.mae), no('a3', 'Avô paterno', c.avoPai), no('a4', 'Avó paterna', c.avaPai), no('a5', 'Avô materno', c.avoMae), no('a6', 'Avó materna', c.avaMae));
+}
+function telaCavalos() {
+  const lista = [...D.cavalos].sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+  const c = cavSel === 'novo' ? {} : lista.find(x => x.id === cavSel);
+  if (cavSel && !c) cavSel = null;
+  if (!cavSel) return [h('section', { className: 'card' }, h('h2', { textContent: 'Cavalos' }), botao('Novo cavalo', () => { cavSel = 'novo'; desenhar(true); scrollTo(0, 0); }, { className: 'p' }),
+    ...(lista.length ? lista.map(x => h('div', { className: 'item' }, h('div', {}, h('div', { textContent: x.nome }), h('div', { className: 'mut', textContent: [x.sexo, x.pelagem, idadeTxt(x.nasc)].filter(Boolean).join(' · ') })), h('div', {}, botao('Abrir', () => { cavSel = x.id; desenhar(true); scrollTo(0, 0); })))) : [h('div', { className: 'mut', textContent: 'Nenhum cavalo cadastrado ainda.' })]))];
+  const nomes = [...new Set(lista.flatMap(x => [x.nome, x.pai, x.mae, x.avoPai, x.avaPai, x.avoMae, x.avaMae]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sug = (rot, v) => { const [l, i] = campoTxt(rot, { maxLength: 60, value: v || '', autocomplete: 'off' }); i.setAttribute('list', 'nomes-cav'); return [l, i]; };
+  const [ln, nome] = campoTxt('Nome', { maxLength: 60, value: c.nome || '', autocomplete: 'off' });
+  const [ls, sexo] = escolha('Sexo', [['', 'Escolha'], ['Macho', 'Macho'], ['Fêmea', 'Fêmea']], c.sexo || '');
+  const outra = c.pelagem && !PELAGENS.includes(c.pelagem);
+  const [lp, pel] = escolha('Pelagem', [['', 'Escolha'], ...PELAGENS.map(p => [p, p]), ['__outra', 'Outra']], outra ? '__outra' : (c.pelagem || ''));
+  const [lo, pelOutra] = campoTxt('Qual pelagem?', { maxLength: 30, value: outra ? c.pelagem : '' }); lo.hidden = !outra;
+  pel.onchange = () => { lo.hidden = pel.value !== '__outra'; };
+  const [ld, nasc] = campoTxt('Data de nascimento', { type: 'date', value: c.nasc || '' });
+  const [lpa, pai] = sug('Pai', c.pai), [lma, mae] = sug('Mãe', c.mae), [l1, avoPai] = sug('Avô (pai do pai)', c.avoPai), [l2, avaPai] = sug('Avó (mãe do pai)', c.avaPai), [l3, avoMae] = sug('Avô (pai da mãe)', c.avoMae), [l4, avaMae] = sug('Avó (mãe da mãe)', c.avaMae);
+  const obs = h('textarea', { rows: 4, maxLength: 600, value: c.obs || '' });
+  const f = h('form', { id: 'fcav' }, h('h2', { textContent: c.id ? 'Ficha do cavalo' : 'Novo cavalo' }), ln, h('div', { className: 'row' }, ls, lp), lo, ld, c.id && c.nasc ? h('div', { className: 'mut', textContent: 'Idade: ' + idadeTxt(c.nasc) }) : null,
+    h('datalist', { id: 'nomes-cav' }, nomes.map(n => h('option', { value: n }))), h('h2', { textContent: 'Família' }), lpa, lma, l1, l2, l3, l4, h('label', {}, 'Observações', obs),
+    h('button', { className: 'p', textContent: 'Salvar' }), botao('Voltar', () => { cavSel = null; desenhar(true); scrollTo(0, 0); }));
+  let ok = false;
+  if (c.id) f.append(botao('Excluir cavalo', e => { if (!ok) { ok = true; e.target.textContent = 'Toque de novo para confirmar'; } else tentar(async () => { await store.apagar('cavalos', c.id); cavSel = null; }).then(ok => { if (ok) { desenhar(true); scrollTo(0, 0); } }); }));
+  f.onsubmit = e => {
+    e.preventDefault();
+    if (!nome.value.trim()) return alerta('Escreva o nome do cavalo.');
+    const t = i => i.value.trim();
+    const obj = { nome: t(nome), sexo: sexo.value, pelagem: pel.value === '__outra' ? t(pelOutra) : pel.value, nasc: nasc.value, pai: t(pai), mae: t(mae), avoPai: t(avoPai), avaPai: t(avaPai), avoMae: t(avoMae), avaMae: t(avaMae), obs: obs.value.trim(), autor: c.autor || eu.id };
+    tentar(async () => { await store.gravar('cavalos', c.id || null, obj); cavSel = null; }, 'Salvo.').then(ok => { if (ok) { desenhar(true); scrollTo(0, 0); } });
+  };
+  return [...(c.id ? [card(h('h2', { textContent: c.nome + (c.nasc ? ' · ' + idadeTxt(c.nasc) : '') }), arvore(c))] : []), f];
+}
+
 function telaAjustes() {
   const opc = (titulo, chave, lista) => h('div', {}, h('div', { className: 'mut', textContent: titulo }), h('div', { className: 'row' }, lista.map(([v, t]) => botao(t, () => { pref[chave] = v; aplicarPref(); desenhar(); }, { ariaPressed: String(pref[chave] === v) }))));
   const out = [card(h('h2', { textContent: 'Aparência' }), opc('Tema', 'tema', [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]), opc('Tamanho do texto', 'texto', [['100', 'Normal'], ['115', 'Grande'], ['132', 'Muito grande']]), opc('Manter a tela ligada', 'tela', [[false, 'Não'], [true, 'Sim']]))];
@@ -620,15 +677,16 @@ function cardUsuarios() {
 /* ---------- moldura ---------- */
 function desenhar(forcar) {
   if (!eu) return;
-  if (!forcar && (document.activeElement?.matches?.('input,select'))) return; // não apaga o que está sendo digitado
-  const abas = campo() ? [['dia', 'Hoje'], ['fiado', 'Fiado'], ['acerto', 'Acerto'], ['cal', 'Agenda'], ['aj', 'Ajustes']] : [['painel', 'Painel'], ['rel', 'Relatórios'], ['est', 'Estatísticas'], ['cal', 'Agenda'], ['aj', 'Ajustes']];
-  if (!abas.some(a => a[0] === aba)) aba = abas[0][0];
+  if (!forcar && (document.activeElement?.matches?.('input,select,textarea'))) return; // não apaga o que está sendo digitado
+  const abas = campo() ? [['ini', 'Início'], ['dia', 'Hoje'], ['fiado', 'Fiado'], ['acerto', 'Acerto'], ['cal', 'Agenda']] : [['ini', 'Início'], ['painel', 'Painel'], ['num', 'Números'], ['cal', 'Agenda'], ['cav', 'Cavalos']];
+  const permitidas = campo() ? ['ini', 'dia', 'fiado', 'acerto', 'cal', 'cav', 'aj'] : ['ini', 'painel', 'num', 'cal', 'cav', 'aj'];
+  if (!permitidas.includes(aba)) aba = 'ini';
   header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), h('div', { className: 'mut', textContent: eu.nome + ' · ' + (campo() ? 'Campo' : 'Gestão') + (teste ? ' · MODO TESTE' : '') }));
   nav.hidden = false;
-  nav.firstElementChild.replaceChildren(...abas.map(([k, t]) => botao(t, () => { aba = k; desenhar(true); scrollTo(0, 0); }, { ariaPressed: String(aba === k) })));
-  const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
+  nav.firstElementChild.replaceChildren(...abas.map(([k, t]) => botao(t, () => { aba = k; desenhar(true); scrollTo(0, 0); }, { ariaPressed: String(aba === k || (k === 'ini' && !abas.some(a => a[0] === aba))) })));
+  const precisa = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos', 'cavalos'] : ['dias', 'peixes', 'eventos', 'acertos', 'cavalos'];
   if (!precisa.every(c => prontos.has(c))) return main.replaceChildren(h('p', { textContent: erroDados ? 'Não foi possível carregar. Confira a internet e abra o app de novo.' : 'Carregando…' }));
-  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], painel: telaPainel, rel: telaRelatorios, est: telaEstatisticas, cal: telaCalendario, aj: telaAjustes }[aba]();
+  const tela = { dia: telaDia, fiado: telaFiado, acerto: () => [semanaNav(), cardAcerto(), cardHistorico()], ini: telaInicio, painel: telaPainel, num: telaNumeros, cav: telaCavalos, cal: telaCalendario, aj: telaAjustes }[aba]();
   document.body.classList.toggle('gestao', !campo());
   const avisos = [];
   if (campo()) {
@@ -636,16 +694,16 @@ function desenhar(forcar) {
     if (esquecidos.length) avisos.push(h('section', { className: 'card alerta' }, h('h2', { textContent: '⚠ Dia sem fechar' }), h('div', { textContent: 'A Gestão ainda não recebeu: ' + esquecidos.map(curto).join(', ') }), botao('Ir para ' + curto(esquecidos[0]), () => { dia = esquecidos[0]; ini = segunda(dia); aba = 'dia'; desenhar(true); scrollTo(0, 0); })));
   }
   if (novaVersao) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Nova versão disponível.' }), botao('Atualizar', () => novaVersao.postMessage('atualizar'), { className: 'p' })));
-  const hojeEv = evNoDia(hoje()); if (aba === abas[0][0] && hojeEv.length) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Hoje na agenda: ' + hojeEv.map(e => e.titulo).join(', ') })));
+  const hojeEv = evNoDia(hoje()); if (aba === 'ini' && hojeEv.length) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Hoje na agenda: ' + hojeEv.map(e => e.titulo).join(', ') })));
   main.replaceChildren(...avisos, ...tela.filter(Boolean));
 }
 // depois de salvar, o foco sai do campo e a tela se atualiza
 document.addEventListener('submit', () => document.activeElement?.blur(), true);
 
 function assinar() {
-  parar.forEach(p => p()); parar = []; D = { lancamentos: [], estados: [], dias: [], peixes: [], eventos: [], acertos: [] }; prontos = new Set(); erroDados = false;
-  const cols = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos'] : ['dias', 'peixes', 'eventos', 'acertos'];
-  store.config().then(c => { if (c && c.dono === eu.id) cols.push('usuarios'); cols.forEach(c => parar.push(store.observar(c, l => { D[c] = l; prontos.add(c); desenhar(); }, () => { if (c === 'acertos') { prontos.add(c); alerta('Falta publicar as regras novas no Firebase.'); } else erroDados = true; desenhar(); }))); });
+  parar.forEach(p => p()); parar = []; D = { lancamentos: [], estados: [], dias: [], peixes: [], eventos: [], acertos: [], cavalos: [] }; prontos = new Set(); erroDados = false;
+  const cols = campo() ? ['lancamentos', 'estados', 'dias', 'peixes', 'eventos', 'acertos', 'cavalos'] : ['dias', 'peixes', 'eventos', 'acertos', 'cavalos'];
+  store.config().then(c => { if (c && c.dono === eu.id) cols.push('usuarios'); cols.forEach(c => parar.push(store.observar(c, l => { D[c] = l; prontos.add(c); desenhar(); }, () => { if (c === 'acertos' || c === 'cavalos') { prontos.add(c); alerta('Falta publicar as regras novas no Firebase.'); } else erroDados = true; desenhar(); }))); });
 }
 async function telaEntrada() {
   nav.hidden = true; header.replaceChildren(h('h1', {}, h('img', { src: 'icone-a-192.png', alt: '' }), 'Sítio Palmeirinha'), teste ? h('div', { className: 'mut', textContent: 'Modo teste: os dados ficam só neste aparelho.' }) : '');
@@ -675,5 +733,5 @@ if ('serviceWorker' in navigator) {
 }
 try {
   store = await criarStore();
-  store.aoMudarUsuario(u => { eu = u; aba = null; if (u) { assinar(); desenhar(true); } else { document.body.classList.remove('gestao'); parar.forEach(p => p()); parar = []; telaEntrada(); } });
+  store.aoMudarUsuario(u => { eu = u; aba = null; cavSel = null; if (u) { assinar(); desenhar(true); } else { document.body.classList.remove('gestao'); parar.forEach(p => p()); parar = []; telaEntrada(); } });
 } catch { main.textContent = 'Sem conexão. Confira a internet e abra o app de novo.'; }
