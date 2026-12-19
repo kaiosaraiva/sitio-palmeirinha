@@ -79,11 +79,9 @@ form#fev{display:grid;gap:10px}
 }
 
 /* 1.6 tela inicial e cavalos */
-.inicio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.inicio button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;font-size:1.1rem;box-shadow:0 2px 8px #0000000f}
-.inicio .ic{font-size:2.1rem;line-height:1}
-.inicio button:last-child:nth-child(odd){grid-column:1/-1}
-@media (min-width:760px){.inicio{grid-template-columns:repeat(3,minmax(0,1fr))}.inicio button:last-child:nth-child(odd){grid-column:auto}.inicio button{min-height:150px}}
+.inicio{display:flex;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:420px;margin:0 auto;min-height:calc(100dvh - 260px)}
+.inicio button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:12px;min-height:68px;font-size:1.15rem;box-shadow:0 2px 8px #0000000f}
+.inicio .ic{font-size:1.5rem;line-height:1}
 body.gestao main>.inicio{grid-column:1/-1}
 textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%;resize:vertical}
 .arv{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(4,auto);gap:6px}
