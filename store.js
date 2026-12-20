@@ -34,6 +34,7 @@ function local() {
     async listar(col) { return Object.entries(db[col] || {}).map(([id, d]) => ({ ...d, id })); },
     observar(col, f) { const g = () => f(Object.entries(db[col] || {}).map(([id, d]) => ({ ...d, id }))); subs.push(g); g(); return () => subs.splice(subs.indexOf(g), 1); },
     async gravar(col, id, d) { (db[col] ||= {})[id || crypto.randomUUID()] = d; salvar(); },
+    async gravarNet(col, id, d) { if (!navigator.onLine) throw new Error('rede'); return this.gravar(col, id, d); },
     async apagar(col, id) { delete (db[col] || {})[id]; salvar(); }
   };
 }
@@ -41,7 +42,8 @@ function local() {
 async function nuvem() {
   const V = 'https://www.gstatic.com/firebasejs/10.12.5/';
   const [A, Au, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(V + 'firebase-' + m + '.js')));
-  const app = A.initializeApp(firebaseConfig), auth = Au.getAuth(app), db = F.getFirestore(app);
+  const app = A.initializeApp(firebaseConfig), auth = Au.getAuth(app), db = (() => { try { return F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); } catch { return F.getFirestore(app); } })();
+  const solto = p => { p.catch(() => {}); return navigator.onLine === false ? Promise.resolve() : Promise.race([p, new Promise(ok => setTimeout(ok, 2500))]); };
   const ref = (c, i) => F.doc(db, c, i), ler = async (c, i) => (await F.getDoc(ref(c, i))).data();
   let montando = false, onUser = () => {};
   const avisar = async u => {
@@ -110,8 +112,11 @@ async function nuvem() {
     async trocarSenha(velha, nova) { await Au.reauthenticateWithCredential(auth.currentUser, Au.EmailAuthProvider.credential(auth.currentUser.email, velha)); await Au.updatePassword(auth.currentUser, nova); },
     async listar(col) { return (await F.getDocs(F.collection(db, col))).docs.map(d => ({ ...d.data(), id: d.id })); },
     observar(col, f, erro) { return F.onSnapshot(F.collection(db, col), s => f(s.docs.map(d => ({ ...d.data(), id: d.id }))), erro); },
-    async gravar(col, id, d) { await F.setDoc(id ? ref(col, id) : F.doc(F.collection(db, col)), d); },
-    async apagar(col, id) { await F.deleteDoc(ref(col, id)); }
+    // sem internet o Firestore guarda no aparelho e envia depois; por isso não esperamos a confirmação do servidor
+    async gravar(col, id, d) { await solto(F.setDoc(id ? ref(col, id) : F.doc(F.collection(db, col)), d)); },
+    async apagar(col, id) { await solto(F.deleteDoc(ref(col, id))); },
+    // exige confirmação do servidor (fechar o dia)
+    async gravarNet(col, id, d) { if (!navigator.onLine) throw new Error('rede'); await Promise.race([F.setDoc(id ? ref(col, id) : F.doc(F.collection(db, col)), d), new Promise((_, no) => setTimeout(() => no(new Error('rede')), 12000))]); }
   };
 }
 export const criarStore = async () => teste ? local() : nuvem();

@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.6.1';
+const VERSAO = '1.6.2';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -153,10 +153,16 @@ let store, eu = null, aba, ini = segunda(hoje()), dia = hoje(), modo = 'venda', 
 let D = {}, prontos = new Set(), parar = [], erroDados = false;
 const campo = () => eu.perfil === 'campo';
 
+let ocupado = 0;
 async function tentar(fn, ok) {
+  if (Date.now() - ocupado < 15000) return false;
+  ocupado = Date.now();
   try { await fn(); if (ok) alerta(ok); return true; }
-  catch (e) { alerta(e.message === 'limite' ? 'Limite de 3 cadastros de Gestão atingido.' : 'Não deu certo. Confira a internet e tente de novo.'); return false; }
+  catch (e) { alerta(e.message === 'limite' ? 'Limite de 3 cadastros de Gestão atingido.' : e.message === 'rede' ? 'Requer internet para fechar o dia.' : 'Não deu certo. Confira a internet e tente de novo.'); return false; }
+  finally { ocupado = 0; }
 }
+addEventListener('online', () => eu && desenhar());
+addEventListener('offline', () => eu && desenhar());
 let tAlerta;
 function alerta(t) {
   let a = document.getElementById('alerta');
@@ -212,7 +218,7 @@ const semanaNav = () => h('div', { className: 'nav' }, botao('‹', () => muda(-
 function muda(n) { ini = mais(ini, n); dia = hoje() >= ini && hoje() <= mais(ini, 6) ? hoje() : ini; desenhar(); }
 
 // refaz a cópia do dia que a Gestão enxerga
-const copiar = (d, lista) => store.gravar('dias', d, { itens: lista.filter(x => x.data === d).map(({ id, ...x }) => ({ ...x, id })), fechadoEm: new Date().toISOString(), reaberto: !!D.dias.find(x => x.id === d)?.reaberto, emCorrecao: false });
+const copiar = (d, lista, net) => store[net ? 'gravarNet' : 'gravar']('dias', d, { itens: lista.filter(x => x.data === d).map(({ id, ...x }) => ({ ...x, id })), fechadoEm: new Date().toISOString(), reaberto: !!D.dias.find(x => x.id === d)?.reaberto, emCorrecao: false });
 
 async function receber(compras, valor) {
   let resto = cent(valor), lista = D.lancamentos;
@@ -272,7 +278,7 @@ function telaDia() {
   out.push(h('div', { className: 'dias' }, DS.map((n, k) => { const d = mais(ini, k), s = estado(d); return botao(n + ' ' + (s === 'fechado' ? '✓' : s === 'aberto' ? '●' : ''), () => { dia = d; desenhar(); }, { ariaPressed: String(d === dia) }); })));
   const nomeSt = { novo: 'Dia não aberto', aberto: 'Dia aberto', fechado: 'Dia fechado e enviado' }[st];
   const acao = st === 'aberto'
-    ? botao('Fechar dia', () => tentar(async () => { await copiar(dia, D.lancamentos); await store.gravar('estados', dia, { status: 'fechado' }); }, 'Dia fechado ✅'), { className: 'p' })
+    ? botao('Fechar dia', () => tentar(async () => { await copiar(dia, D.lancamentos, true); await store.gravarNet('estados', dia, { status: 'fechado' }); }, 'Dia fechado ✅'), { className: 'p' })
     : botao(st === 'novo' ? 'Abrir dia' : 'Reabrir dia para corrigir', () => tentar(async () => {
       const c = D.dias.find(x => x.id === dia);
       if (c) { const { id, ...d } = c; await store.gravar('dias', id, { ...d, emCorrecao: true, reaberto: true }); }
@@ -694,6 +700,7 @@ function desenhar(forcar) {
     if (esquecidos.length) avisos.push(h('section', { className: 'card alerta' }, h('h2', { textContent: '⚠ Dia sem fechar' }), h('div', { textContent: 'A Gestão ainda não recebeu: ' + esquecidos.map(curto).join(', ') }), botao('Ir para ' + curto(esquecidos[0]), () => { dia = esquecidos[0]; ini = segunda(dia); aba = 'dia'; desenhar(true); scrollTo(0, 0); })));
   }
   if (novaVersao) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Nova versão disponível.' }), botao('Atualizar', () => novaVersao.postMessage('atualizar'), { className: 'p' })));
+  if (!navigator.onLine) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: campo() ? 'Sem internet. O que você lançar fica salvo no aparelho e envia quando voltar. Requer internet para fechar o dia.' : 'Sem internet. Mostrando os últimos dados salvos.' })));
   const hojeEv = evNoDia(hoje()); if (aba === 'ini' && hojeEv.length) avisos.push(h('section', { className: 'card aviso' }, h('div', { textContent: 'Hoje na agenda: ' + hojeEv.map(e => e.titulo).join(', ') })));
   main.replaceChildren(...avisos, ...tela.filter(Boolean));
 }
