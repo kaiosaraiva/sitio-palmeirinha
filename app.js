@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.6.2';
+const VERSAO = '1.7.0';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -588,12 +588,33 @@ function arvore(c) {
   const no = (cl, rot, t) => h('div', { className: 'no ' + cl }, h('small', { textContent: rot }), h('b', { textContent: t || '—' }));
   return h('div', { className: 'arv' }, no('a0', 'Cavalo', c.nome), no('a1', 'Pai', c.pai), no('a2', 'Mãe', c.mae), no('a3', 'Avô paterno', c.avoPai), no('a4', 'Avó paterna', c.avaPai), no('a5', 'Avô materno', c.avoMae), no('a6', 'Avó materna', c.avaMae));
 }
+async function reduzirFoto(file, max = 900) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  let w, h, src;
+  if (bmp) { w = bmp.width; h = bmp.height; src = bmp; }
+  else { src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); w = src.naturalWidth; h = src.naturalHeight; }
+  const k = Math.min(1, max / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+  let q = .75, out = cv.toDataURL('image/jpeg', q);
+  while (out.length > 300000 && q > .4) { q -= .1; out = cv.toDataURL('image/jpeg', q); }
+  return out;
+}
+const fotoOk = f => typeof f === 'string' && f.startsWith('data:image/');
+const linkOk = l => typeof l === 'string' && /^https:\/\/\S+$/i.test(l.trim());
+function avatar(c, grande) {
+  const el = h('div', { className: 'av' + (grande ? ' g' : '') });
+  if (fotoOk(c.foto)) { const i = document.createElement('img'); i.src = c.foto; i.alt = c.nome || ''; el.append(i); } else el.textContent = (c.nome || '?').trim().charAt(0).toUpperCase();
+  return el;
+}
+function ampliar(src) {
+  const z = h('div', { className: 'zoom', onclick: () => z.remove() }); const i = document.createElement('img'); i.src = src; z.append(i); document.body.append(z);
+}
 function telaCavalos() {
   const lista = [...D.cavalos].sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
   const c = cavSel === 'novo' ? {} : lista.find(x => x.id === cavSel);
   if (cavSel && !c) cavSel = null;
   if (!cavSel) return [h('section', { className: 'card' }, h('h2', { textContent: 'Cavalos' }), botao('Novo cavalo', () => { cavSel = 'novo'; desenhar(true); scrollTo(0, 0); }, { className: 'p' }),
-    ...(lista.length ? lista.map(x => h('div', { className: 'item' }, h('div', {}, h('div', { textContent: x.nome }), h('div', { className: 'mut', textContent: [x.sexo, x.pelagem, idadeTxt(x.nasc)].filter(Boolean).join(' · ') })), h('div', {}, botao('Abrir', () => { cavSel = x.id; desenhar(true); scrollTo(0, 0); })))) : [h('div', { className: 'mut', textContent: 'Nenhum cavalo cadastrado ainda.' })]))];
+    ...(lista.length ? lista.map(x => h('div', { className: 'item' }, h('div', { className: 'cv' }, avatar(x), h('div', {}, h('div', { textContent: x.nome }), h('div', { className: 'mut', textContent: [x.sexo, x.pelagem, idadeTxt(x.nasc)].filter(Boolean).join(' · ') }))), h('div', {}, botao('Abrir', () => { cavSel = x.id; desenhar(true); scrollTo(0, 0); })))) : [h('div', { className: 'mut', textContent: 'Nenhum cavalo cadastrado ainda.' })]))];
   const nomes = [...new Set(lista.flatMap(x => [x.nome, x.pai, x.mae, x.avoPai, x.avaPai, x.avoMae, x.avaMae]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const sug = (rot, v) => { const [l, i] = campoTxt(rot, { maxLength: 60, value: v || '', autocomplete: 'off' }); i.setAttribute('list', 'nomes-cav'); return [l, i]; };
   const [ln, nome] = campoTxt('Nome', { maxLength: 60, value: c.nome || '', autocomplete: 'off' });
@@ -605,19 +626,27 @@ function telaCavalos() {
   const [ld, nasc] = campoTxt('Data de nascimento', { type: 'date', value: c.nasc || '' });
   const [lpa, pai] = sug('Pai', c.pai), [lma, mae] = sug('Mãe', c.mae), [l1, avoPai] = sug('Avô (pai do pai)', c.avoPai), [l2, avaPai] = sug('Avó (mãe do pai)', c.avaPai), [l3, avoMae] = sug('Avô (pai da mãe)', c.avoMae), [l4, avaMae] = sug('Avó (mãe da mãe)', c.avaMae);
   const obs = h('textarea', { rows: 4, maxLength: 600, value: c.obs || '' });
-  const f = h('form', { id: 'fcav' }, h('h2', { textContent: c.id ? 'Ficha do cavalo' : 'Novo cavalo' }), ln, h('div', { className: 'row' }, ls, lp), lo, ld, c.id && c.nasc ? h('div', { className: 'mut', textContent: 'Idade: ' + idadeTxt(c.nasc) }) : null,
-    h('datalist', { id: 'nomes-cav' }, nomes.map(n => h('option', { value: n }))), h('h2', { textContent: 'Família' }), lpa, lma, l1, l2, l3, l4, h('label', {}, 'Observações', obs),
+  let fotoNova;
+  const prev = avatar(c, true), arq = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const tira = botao('Remover foto', () => { fotoNova = ''; prevNovo({ nome: nome.value }); tira.hidden = true; }); tira.hidden = !fotoOk(c.foto);
+  let prevAtual = prev; const prevNovo = x => { const n = avatar(x, true); prevAtual.replaceWith(n); prevAtual = n; return n; };
+  arq.onchange = async () => { const fl = arq.files[0]; if (!fl) return; try { fotoNova = await reduzirFoto(fl); prevNovo({ nome: nome.value, foto: fotoNova }); tira.hidden = false; } catch { alerta('Não consegui usar essa foto. Tente outra.'); } arq.value = ''; };
+  const [ll, linkF] = campoTxt('Link das fotos (Google Drive ou Fotos)', { type: 'url', maxLength: 300, value: c.link || '', placeholder: 'https://...' });
+  const fotoBox = h('div', { className: 'foto' }, prev, h('div', {}, botao('Tirar ou escolher foto', () => arq.click()), tira), arq);
+  const f = h('form', { id: 'fcav' }, h('h2', { textContent: c.id ? 'Ficha do cavalo' : 'Novo cavalo' }), fotoBox, ln, h('div', { className: 'row' }, ls, lp), lo, ld, c.id && c.nasc ? h('div', { className: 'mut', textContent: 'Idade: ' + idadeTxt(c.nasc) }) : null,
+    h('datalist', { id: 'nomes-cav' }, nomes.map(n => h('option', { value: n }))), h('h2', { textContent: 'Família' }), lpa, lma, l1, l2, l3, l4, ll, h('label', {}, 'Observações', obs),
     h('button', { className: 'p', textContent: 'Salvar' }), botao('Voltar', () => { cavSel = null; desenhar(true); scrollTo(0, 0); }));
   let ok = false;
   if (c.id) f.append(botao('Excluir cavalo', e => { if (!ok) { ok = true; e.target.textContent = 'Toque de novo para confirmar'; } else tentar(async () => { await store.apagar('cavalos', c.id); cavSel = null; }).then(ok => { if (ok) { desenhar(true); scrollTo(0, 0); } }); }));
   f.onsubmit = e => {
     e.preventDefault();
     if (!nome.value.trim()) return alerta('Escreva o nome do cavalo.');
+    if (linkF.value.trim() && !linkOk(linkF.value)) return alerta('O link precisa começar com https://');
     const t = i => i.value.trim();
-    const obj = { nome: t(nome), sexo: sexo.value, pelagem: pel.value === '__outra' ? t(pelOutra) : pel.value, nasc: nasc.value, pai: t(pai), mae: t(mae), avoPai: t(avoPai), avaPai: t(avaPai), avoMae: t(avoMae), avaMae: t(avaMae), obs: obs.value.trim(), autor: c.autor || eu.id };
+    const obj = { nome: t(nome), sexo: sexo.value, pelagem: pel.value === '__outra' ? t(pelOutra) : pel.value, nasc: nasc.value, pai: t(pai), mae: t(mae), avoPai: t(avoPai), avaPai: t(avaPai), avoMae: t(avoMae), avaMae: t(avaMae), obs: obs.value.trim(), foto: fotoNova === undefined ? (fotoOk(c.foto) ? c.foto : '') : fotoNova, link: t(linkF), autor: c.autor || eu.id };
     tentar(async () => { await store.gravar('cavalos', c.id || null, obj); cavSel = null; }, 'Salvo.').then(ok => { if (ok) { desenhar(true); scrollTo(0, 0); } });
   };
-  return [...(c.id ? [card(h('h2', { textContent: c.nome + (c.nasc ? ' · ' + idadeTxt(c.nasc) : '') }), arvore(c))] : []), f];
+  return [...(c.id ? [card(h('h2', { textContent: c.nome + (c.nasc ? ' · ' + idadeTxt(c.nasc) : '') }), (() => { const g = h('div', { className: 'foto-g' }, avatar(c, true)); if (fotoOk(c.foto)) { g.onclick = () => ampliar(c.foto); g.style.cursor = 'zoom-in'; } return g; })(), arvore(c), linkOk(c.link) ? h('a', { className: 'btn-link', href: c.link.trim(), target: '_blank', rel: 'noopener noreferrer', textContent: 'Ver mais fotos' }) : null)] : []), f];
 }
 
 function telaAjustes() {
