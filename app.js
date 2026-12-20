@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.7.1';
+const VERSAO = '1.8.1';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -22,7 +22,9 @@ const br = s => s.split('-').reverse().join('/');
 const curto = s => br(s).slice(0, 5);
 const DS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const TIPO = { peixe: 'Venda', mao: 'Mão de obra', servico: 'Serviço', despesa: 'Despesa' };
+const TIPO = { peixe: 'Venda', mao: 'Mão de obra', servico: 'Serviço', despesa: 'Despesa', salario: 'Valor semanal' };
+const FORMA = { dinheiro: 'Dinheiro', pix: 'Pix' };
+const FIXOS = ['Osvaldo', 'João Malaquias', 'Luan'];
 const venda = x => x.tipo === 'peixe';
 const soma = (a, c = 'valor') => cent(a.reduce((s, x) => s + (Number(x[c]) || 0), 0));
 const card = (...f) => h('section', { className: 'card' }, ...f);
@@ -35,7 +37,9 @@ const escolha = (rotulo, opcoes, valor) => { const s = h('select', {}, opcoes.ma
 // pagamentos de um lançamento (pode ter sido pago em partes)
 const pags = x => x.pags || (x.pagoEm ? [{ data: x.pagoEm, valor: x.valor }] : []);
 const falta = x => cent(x.valor - soma(pags(x)));
-const eventosPagos = lista => lista.flatMap(x => pags(x).map(p => ({ ...x, valor: p.valor, pagoEm: p.data })));
+const eventosPagos = lista => lista.flatMap(x => pags(x).map(p => ({ ...x, valor: p.valor, pagoEm: p.data, forma: p.forma || x.forma || '' })));
+// salário da semana (segunda a domingo) vira 7 partes iguais, uma por dia, só para relatórios e gráficos
+const rateio = l => l.flatMap(x => { if (x.tipo !== 'salario') return [x]; const i = segunda(x.data), p = cent(x.valor / 7); return DS.map((_, k) => ({ ...x, data: mais(i, k), valor: k === 6 ? cent(x.valor - p * 6) : p })); });
 const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 function quaseIgual(a, b) { // no máximo uma letra de diferença
   if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
@@ -89,6 +93,7 @@ const desenhoPeixe = tipo => {
   s.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true">' + (corpo[tipo] ? corpo[tipo] + (PADRAO.slice(0, 4).includes(tipo) ? olho : '') : '<circle cx="32" cy="32" r="26" fill="#8a5a3b"/><path d="M32 20v24M20 32h24" stroke="#fff" stroke-width="5" stroke-linecap="round"/>') + '</svg>';
   return s;
 };
+const fotoPeixe = src => { const s = h('span', { className: 'desenho foto-t' }), i = document.createElement('img'); i.src = src; i.alt = ''; s.append(i); return s; };
 const PADRAO = ['Tilápia', 'Tambaqui', 'Surubim', 'Panga', 'Outro'];
 const EM_BREVE = ['Galinha', 'Capote', 'Bode', 'Boi'];
 const icone = nome => PADRAO.find(p => semAcento(p) === semAcento(nome)) || (nome === 'Sortidos' ? 'Sortidos' : 'Outro');
@@ -177,14 +182,15 @@ const entre = (a, i, f, c = 'data') => a.filter(x => x[c] && x[c] >= i && x[c] <
 const estado = d => D.estados.find(x => x.id === d)?.status || 'novo';
 // O acerto usa só dinheiro que entrou ou saiu (pagoEm). Fiado fica de fora até ser pago.
 function acerto(i) {
-  const pagos = entre(eventosPagos(itens()), i, mais(i, 6), 'pagoEm'), v = soma(pagos.filter(venda)), g = soma(pagos.filter(x => !venda(x)));
-  return { v, g, r: cent(v - g) };
+  const pagos = entre(eventosPagos(itens()), i, mais(i, 6), 'pagoEm'), vs = pagos.filter(venda), v = soma(vs), g = soma(pagos.filter(x => !venda(x)));
+  return { v, g, r: cent(v - g), din: soma(vs.filter(x => x.forma === 'dinheiro')), pix: soma(vs.filter(x => x.forma === 'pix')), sf: soma(vs.filter(x => !FORMA[x.forma])) };
 }
 function cardAcerto() {
-  const { v, g, r } = acerto(ini), todos = itens(), ev = eventosPagos(todos), fim = mais(ini, 6);
+  const { v, g, r, din, pix, sf } = acerto(ini), todos = itens(), ev = eventosPagos(todos), fim = mais(ini, 6);
   const quem = r > 0 ? 'Campo repassa para Gestão' : r < 0 ? 'Gestão cobre o prejuízo' : 'Ninguém repassa nada';
   const c = card(h('h2', { textContent: 'Acerto · ' + curto(ini) + ' a ' + curto(fim) }),
     linha('Vendas recebidas', null, h('b', { className: 'in', textContent: R(v) })),
+    linha('Em dinheiro', null, h('b', { textContent: R(din) })), linha('No Pix', null, h('b', { textContent: R(pix) })), sf ? linha('Sem forma informada', 'lançamentos antigos', h('b', { textContent: R(sf) })) : null,
     linha('Gastos pagos', null, h('b', { className: 'out', textContent: R(g) })),
     h('div', { className: 'mut', textContent: quem }), h('div', { className: 'big ' + (r < 0 ? 'out' : 'in'), textContent: R(Math.abs(r)) }),
     tabela(['Dia', 'Recebido', 'Pago'], DS.map((n, k) => { const d = mais(ini, k), p = ev.filter(x => x.pagoEm === d); return [n + ' ' + curto(d), R(soma(p.filter(venda))), R(soma(p.filter(x => !venda(x))))]; })),
@@ -202,11 +208,11 @@ function cardAcerto() {
     let ok = false;
     const b = botao(feito ? 'Desfazer acerto' : 'Marcar acerto feito', () => {
       if (!ok) { ok = true; b.textContent = feito ? 'Confirmar: desfazer' : abertos.length ? 'Há dia em correção. Marcar mesmo assim?' : 'Confirmar ' + R(Math.abs(r)); return; }
-      tentar(() => feito ? store.apagar('acertos', ini) : store.gravar('acertos', ini, { data: hoje(), valor: r, vendas: v, gastos: g, por: eu.nome }), feito ? 'Acerto desfeito.' : 'Acerto registrado.');
+      tentar(() => feito ? store.apagar('acertos', ini) : store.gravar('acertos', ini, { data: hoje(), valor: r, vendas: v, gastos: g, dinheiro: din, pix, por: eu.nome }), feito ? 'Acerto desfeito.' : 'Acerto registrado.');
     }, { className: feito ? '' : 'p' });
     c.append(b);
   }
-  const msg = ['*Sítio Palmeirinha*', 'Acerto de ' + curto(ini) + ' a ' + curto(fim), 'Vendas recebidas: ' + R(v), 'Gastos pagos: ' + R(g), quem + ': ' + R(Math.abs(r)), 'Fiado a receber: ' + R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))), feito ? 'Acerto feito em ' + br(feito.data) : '', abertos.length ? 'Atenção: há dia ainda aberto ou em correção.' : ''].filter(Boolean).join('\n');
+  const msg = ['*Sítio Palmeirinha*', 'Acerto de ' + curto(ini) + ' a ' + curto(fim), 'Vendas recebidas: ' + R(v), '  Em dinheiro: ' + R(din), '  No Pix: ' + R(pix), sf ? '  Sem forma informada: ' + R(sf) : '', 'Gastos pagos: ' + R(g), quem + ': ' + R(Math.abs(r)), 'Fiado a receber: ' + R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))), feito ? 'Acerto feito em ' + br(feito.data) : '', abertos.length ? 'Atenção: há dia ainda aberto ou em correção.' : ''].filter(Boolean).join('\n');
   c.append(h('a', { className: 'botao', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', textContent: 'Mandar pelo WhatsApp' }));
   return c;
 }
@@ -220,14 +226,14 @@ function muda(n) { ini = mais(ini, n); dia = hoje() >= ini && hoje() <= mais(ini
 // refaz a cópia do dia que a Gestão enxerga
 const copiar = (d, lista, net) => store[net ? 'gravarNet' : 'gravar']('dias', d, { itens: lista.filter(x => x.data === d).map(({ id, ...x }) => ({ ...x, id })), fechadoEm: new Date().toISOString(), reaberto: !!D.dias.find(x => x.id === d)?.reaberto, emCorrecao: false });
 
-async function receber(compras, valor) {
+async function receber(compras, valor, forma) {
   let resto = cent(valor), lista = D.lancamentos;
   const dias = new Set();
   for (const x of compras) {
     const v = cent(Math.min(resto, falta(x)));
     if (v <= 0) continue;
     resto = cent(resto - v);
-    const { id, ...d } = x, novo = { ...d, pags: [...pags(x), { data: hoje(), valor: v }] };
+    const { id, ...d } = x, novo = { ...d, pags: [...pags(x), { data: hoje(), valor: v, forma: forma || null }] };
     novo.pagoEm = falta(novo) <= 0 ? hoje() : null;
     await store.gravar('lancamentos', id, novo);
     lista = lista.map(l => l.id === id ? { ...novo, id } : l);
@@ -241,10 +247,12 @@ function formEditar(x) {
   let kg, preco, valor, tipo, cob;
   if (peixe) { let a, b; [a, kg] = campoTxt('Quilos', { id: 'ekg', inputMode: 'decimal', value: txt(x.kg) }); [b, preco] = campoTxt('Preço por kg (R$)', { id: 'epr', inputMode: 'decimal', value: txt(x.preco) }); partes.push(h('div', { className: 'row' }, a, b)); cob = campoCobrado('ecob', txt(Number(x.valor).toFixed(2))); partes.push(...cob.nos); cob.calculado(cent(x.kg * x.preco));
     for (const c of [kg, preco]) c.addEventListener('input', () => cob.preencher(cent(num(kg.value) * num(preco.value)))); }
-  else { if (!venda(x)) { let l; [l, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa']], x.tipo); partes.push(l); } let l; [l, valor] = campoTxt('Valor (R$)', { id: 'eva', inputMode: 'decimal', value: txt(x.valor) }); partes.push(l); }
+  else { if (!venda(x)) { let l; [l, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa'], ['salario', 'Valor semanal']], x.tipo); partes.push(l); } let l; [l, valor] = campoTxt('Valor (R$)', { id: 'eva', inputMode: 'decimal', value: txt(x.valor) }); partes.push(l); }
   const [ld, desc] = campoTxt(venda(x) ? 'Nome de quem comprou' : 'Quem fez ou o que foi', { id: 'ede', maxLength: 80, value: x.desc || '' });
   const antes = falta(x) > 0 ? '0' : '1', [ls, pago] = escolha('Pagamento', [['1', venda(x) ? 'PG (pago)' : 'Pago'], ['0', venda(x) ? 'Fiado' : 'Pendente']], antes);
-  const f = h('form', { id: 'fedit', className: 'aviso' }, ...partes, ld, ls, h('button', { className: 'p', textContent: 'Salvar correção' }), botao('Cancelar', () => { editLanc = null; desenhar(true); }));
+  const [lfm, fm] = escolha('Como pagou', [...(x.forma || pags(x).at(-1)?.forma ? [] : [['', 'Não informado']]), ['dinheiro', 'Dinheiro'], ['pix', 'Pix']], x.forma || pags(x).at(-1)?.forma || '');
+  lfm.hidden = !venda(x) || antes === '0'; pago.onchange = () => { lfm.hidden = !venda(x) || pago.value === '0'; };
+  const f = h('form', { id: 'fedit', className: 'aviso' }, ...partes, ld, ls, lfm, h('button', { className: 'p', textContent: 'Salvar correção' }), botao('Cancelar', () => { editLanc = null; desenhar(true); }));
   f.onsubmit = e => {
     e.preventDefault();
     const { id, ...d } = x, novo = { ...d, desc: desc.value.trim().replace(/\s+/g, ' ') };
@@ -255,6 +263,7 @@ function formEditar(x) {
     if (venda(x) && pago.value === '0' && !novo.desc) return alerta('No fiado, escreva o nome de quem comprou.');
     if (pago.value !== antes) { delete novo.pags; novo.pagoEm = pago.value === '1' ? x.data : null; }
     else if (novo.pags) { if (soma(novo.pags) > novo.valor) return alerta('Já foi recebido ' + R(soma(novo.pags)) + '. O valor não pode ser menor.'); novo.pagoEm = falta(novo) <= 0 ? novo.pags.at(-1).data : null; }
+    if (venda(x)) novo.forma = pago.value === '0' ? null : (novo.pags ? (x.forma || null) : (fm.value || null));
     editLanc = null;
     tentar(() => store.gravar('lancamentos', id, novo), 'Corrigido.').then(() => desenhar(true));
   };
@@ -265,11 +274,11 @@ function itemLanc(x, editavel) {
   const dir = [h('b', { className: venda(x) ? 'in' : 'out', textContent: (venda(x) ? '+ ' : '− ') + R(x.valor) })];
   if (editavel) {
     dir.push(h('br'));
-    if (falta(x) > 0) dir.push(botao(venda(x) ? 'PG' : 'Paguei', () => tentar(() => receber([x], falta(x)), 'Marcado. Entra no acerto desta semana.')));
+    if (falta(x) > 0) { const ok = 'Marcado. Entra no acerto desta semana.'; if (venda(x)) dir.push(botao('PG dinheiro', () => tentar(() => receber([x], falta(x), 'dinheiro'), ok)), botao('PG Pix', () => tentar(() => receber([x], falta(x), 'pix'), ok))); else dir.push(botao('Paguei', () => tentar(() => receber([x], falta(x)), ok))); }
     if (estado(x.data) === 'aberto') dir.push(botao('Editar', () => { editLanc = x.id; desenhar(true); }));
     if (estado(x.data) === 'aberto') { let ok = false; dir.push(botao('Excluir', e => { if (!ok) { ok = true; e.target.textContent = 'Confirmar'; } else tentar(() => store.apagar('lancamentos', x.id)); })); }
   }
-  return linha(x.peixe ? x.peixe : TIPO[x.tipo], [curto(x.data), x.desc, x.kg ? x.kg.toLocaleString('pt-BR') + ' kg × ' + R(x.preco) : '', x.promo ? 'promoção' : '', falta(x) > 0 ? (venda(x) ? 'fiado' : 'pendente') + (pags(x).length ? ', falta ' + R(falta(x)) : '') : (x.pagoEm !== x.data ? 'pago em ' + curto(x.pagoEm) : '')].filter(Boolean).join(' · '), ...dir);
+  return linha(x.peixe ? x.peixe : TIPO[x.tipo], [curto(x.data), x.desc, x.kg ? x.kg.toLocaleString('pt-BR') + ' kg × ' + R(x.preco) : '', x.promo ? 'promoção' : '', venda(x) && falta(x) <= 0 ? FORMA[x.forma || pags(x).at(-1)?.forma] : '', falta(x) > 0 ? (venda(x) ? 'fiado' : 'pendente') + (pags(x).length ? ', falta ' + R(falta(x)) : '') : (x.pagoEm !== x.data ? 'pago em ' + curto(x.pagoEm) : '')].filter(Boolean).join(' · '), ...dir);
 }
 
 /* ---------- telas do Campo ---------- */
@@ -312,7 +321,7 @@ function formVenda() {
   if (!sortido && !D.peixes.length) return card(troca, h('div', { textContent: 'Adicione o primeiro peixe em "Adicionar cultura e preços".' }));
   const [lp, peixe] = escolha('Peixe', D.peixes.map(p => [p.id, p.nome])), [lt, tab] = escolha('Preço', [['normal', 'Normal'], ['promo', 'Promocional']]);
   const [lk, kg] = campoTxt('Quilos', { id: 'kg', inputMode: 'decimal' }), [lv, valor] = campoTxt('Valor (R$)', { id: 'vs', inputMode: 'decimal' });
-  const [ls, pago] = escolha('Pagamento', [['1', 'PG (pago)'], ['0', 'Fiado']]);
+  const [ls, pago] = escolha('Pagamento', [['1', 'PG (pago)'], ['0', 'Fiado']]), [lf, forma] = escolha('Como pagou', [['dinheiro', 'Dinheiro'], ['pix', 'Pix']]);
   const [lc, comp] = campoTxt('Nome de quem comprou', { id: 'comp', maxLength: 80, autocomplete: 'off' });
   const total = h('div', { className: 'big' }), sug = h('div', { className: 'chips' }), pergunta = h('div', { className: 'pergunta' });
   let outraPessoa = '';
@@ -320,11 +329,12 @@ function formVenda() {
   const atual = () => { const p = D.peixes.find(x => x.id === peixe.value); return { p, promo: tab.value === 'promo' && !!p.promo, preco: tab.value === 'promo' && p.promo ? p.promo : p.normal }; };
   const usar = n => { comp.value = n; sug.replaceChildren(); pergunta.replaceChildren(); };
   const sugerir = () => { const t = semAcento(comp.value); sug.replaceChildren(...(t.length < 2 ? [] : nomesConhecidos().filter(n => semAcento(n).includes(t) && semAcento(n) !== t).slice(0, 6).map(n => botao(n, () => usar(n))))); pergunta.replaceChildren(); };
-  const f = h('form', { id: 'fvenda' }, troca, sortido ? lv : [h('div', { className: 'row' }, lp, lt), lk, total, ...cob.nos], ls, lc, sug, pergunta, h('button', { className: 'p', textContent: 'Lançar venda' }));
+  const f = h('form', { id: 'fvenda' }, troca, sortido ? lv : [h('div', { className: 'row' }, lp, lt), lk, total, ...cob.nos], h('div', { className: 'row' }, ls, lf), lc, sug, pergunta, h('button', { className: 'p', textContent: 'Lançar venda' }));
   f.oninput = e => {
     // o valor cobrado só é refeito quando muda o peixe, a tabela ou o peso
     if (!sortido && (!e || [peixe, tab, kg].includes(e.target))) { const a = atual(), t = cent(num(kg.value) * a.preco); total.textContent = R(a.preco) + '/kg · Total ' + R(t); cob.preencher(t); }
     if (e?.target === comp) sugerir();
+    lf.hidden = pago.value === '0';
   };
   f.onsubmit = e => {
     e.preventDefault();
@@ -334,7 +344,7 @@ function formVenda() {
     else { const a = atual(), q = num(kg.value); if (!q) return alerta('Preencha os quilos.'); const v = cent(num(cob.campo.value)); if (!v) return alerta('Preencha o valor cobrado.'); base = { peixe: a.p.nome, preco: a.preco, promo: a.promo, kg: q, valor: v }; }
     if (fiado && !nome) return alerta('No fiado, escreva o nome de quem comprou.');
     const conhecidos = nomesConhecidos(), igual = conhecidos.find(x => semAcento(x) === n);
-    const enviar = final => lancar(f, { tipo: 'peixe', ...base, desc: final, pagoEm: fiado ? null : dia });
+    const enviar = final => lancar(f, { tipo: 'peixe', ...base, desc: final, pagoEm: fiado ? null : dia, forma: fiado ? null : forma.value });
     if (fiado && !igual && outraPessoa !== n) {
       const mesmos = conhecidos.filter(x => semAcento(x).startsWith(n + ' '));
       if (mesmos.length) return pergunta.replaceChildren(h('div', { textContent: 'Qual ' + nome + '? Toque no nome ou complete com o sobrenome.' }), ...mesmos.map(x => botao(x, () => usar(x))));
@@ -347,16 +357,19 @@ function formVenda() {
   return f;
 }
 function formGasto() {
-  const [lt, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa']]);
+  const [lt, tipo] = escolha('Tipo', [['mao', 'Mão de obra'], ['servico', 'Serviço'], ['despesa', 'Despesa'], ['salario', 'Valor semanal']]);
   const [lv, valor] = campoTxt('Valor (R$)', { id: 'valor', inputMode: 'decimal' }), [ld, desc] = campoTxt('Quem fez ou o que foi', { id: 'desc', maxLength: 80 }), [ls, pago] = situacao();
-  const f = h('form', { id: 'fgasto' }, lt, lv, ld, ls, h('button', { className: 'p', textContent: 'Lançar gasto' }));
-  f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v) return alerta('Preencha o valor.'); lancar(f, { tipo: tipo.value, valor: v, desc: desc.value.trim(), pagoEm: pago.value === '1' ? dia : null }); };
+  const [lq, quem] = escolha('Quem', FIXOS.map(n => [n, n])), dica = h('div', { className: 'mut', textContent: 'Valor semanal de cada um (segunda a domingo). Entra inteiro no acerto e é dividido pelos 7 dias nos relatórios.' });
+  const f = h('form', { id: 'fgasto' }, lt, lq, lv, ld, dica, ls, h('button', { className: 'p', textContent: 'Lançar gasto' }));
+  const ajusta = () => { const sal = tipo.value === 'salario'; lq.hidden = !sal; dica.hidden = !sal; ld.hidden = sal; };
+  tipo.onchange = ajusta; ajusta();
+  f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v) return alerta('Preencha o valor.'); lancar(f, { tipo: tipo.value, valor: v, desc: tipo.value === 'salario' ? quem.value : desc.value.trim(), pagoEm: pago.value === '1' ? dia : null }); };
   return f;
 }
 let sel = null, cadAberto = false; // quadradinho escolhido: { tipo, id }
 function cardPeixes() {
   const outros = D.peixes.filter(p => icone(p.nome) === 'Outro');
-  const tile = (tipo, rotulo, reg) => { const b = botao('', () => { sel = { tipo, id: reg?.id || null }; cadAberto = true; desenhar(true); }, { className: 'tile', ariaPressed: String(!!sel && sel.tipo === tipo && sel.id === (reg?.id || null)) }); b.append(desenhoPeixe(tipo), h('span', { textContent: rotulo }), h('small', { textContent: reg ? R(reg.normal) + '/kg' : 'adicionar' })); return b; };
+  const tile = (tipo, rotulo, reg) => { const b = botao('', () => { sel = { tipo, id: reg?.id || null }; cadAberto = true; desenhar(true); }, { className: 'tile', ariaPressed: String(!!sel && sel.tipo === tipo && sel.id === (reg?.id || null)) }); b.append(fotoOk(reg?.foto) ? fotoPeixe(reg.foto) : desenhoPeixe(tipo), h('span', { textContent: rotulo }), h('small', { textContent: reg ? R(reg.normal) + '/kg' : 'adicionar' })); return b; };
   const grade = h('div', { className: 'tiles' }, PADRAO.slice(0, 4).map(n => tile(n, n, D.peixes.find(p => semAcento(p.nome) === semAcento(n)))), outros.map(p => tile('Outro', p.nome, p)),
     EM_BREVE.map(n => { const b = botao('', () => alerta(n + ': em breve.'), { className: 'tile' }); b.append(desenhoPeixe(n), h('span', { textContent: n }), h('small', { textContent: 'em breve' })); return b; }),
     tile('Outro', 'Outro'));
@@ -366,8 +379,14 @@ function cardPeixes() {
     const [ln, nome] = campoTxt('Nome', { id: 'pn', maxLength: 40, value: reg?.nome || (sel.tipo === 'Outro' ? '' : sel.tipo) });
     const [la, normal] = campoTxt('Preço normal (R$/kg)', { id: 'pa', inputMode: 'decimal', value: txt(reg?.normal) }), [lb, promo] = campoTxt('Promocional (R$/kg)', { id: 'pb', inputMode: 'decimal', placeholder: 'opcional', value: txt(reg?.promo) });
     ln.hidden = sel.tipo !== 'Outro';
-    f = h('form', { id: 'fpeixe' }, h('h2', { textContent: reg?.nome || sel.tipo }), ln, h('div', { className: 'row' }, la, lb), h('button', { className: 'p', textContent: 'Salvar' }), reg ? botao('Retirar da lista', () => { sel = null; tentar(() => store.apagar('peixes', reg.id), 'Retirado.'); }) : null);
-    f.onsubmit = e => { e.preventDefault(); if (!nome.value.trim() || !num(normal.value)) return alerta('Preencha o nome e o preço normal.'); if (semAcento(nome.value) === 'sortidos') return alerta('Sortidos já tem botão próprio na venda.'); const id = sel.id; sel = null; tentar(() => store.gravar('peixes', id, { nome: nome.value.trim(), normal: num(normal.value), promo: num(promo.value) }), 'Peixe salvo.'); };
+    let fotoNova, pv = fotoOk(reg?.foto) ? fotoPeixe(reg.foto) : desenhoPeixe(sel.tipo);
+    const arq = h('input', { type: 'file', accept: 'image/*', hidden: true }), tira = botao('Remover foto', () => { fotoNova = ''; troca(desenhoPeixe(sel.tipo)); tira.hidden = true; });
+    tira.hidden = !fotoOk(reg?.foto);
+    const troca = n => { pv.replaceWith(n); pv = n; };
+    arq.onchange = async () => { const fl = arq.files[0]; if (!fl) return; try { fotoNova = await reduzirFoto(fl, 240); troca(fotoPeixe(fotoNova)); tira.hidden = false; } catch { alerta('Não consegui usar essa foto. Tente outra.'); } arq.value = ''; };
+    const fotoBox = h('div', { className: 'foto' }, pv, h('div', {}, botao('Tirar ou escolher foto', () => arq.click()), tira), arq);
+    f = h('form', { id: 'fpeixe' }, h('h2', { textContent: reg?.nome || sel.tipo }), fotoBox, ln, h('div', { className: 'row' }, la, lb), h('button', { className: 'p', textContent: 'Salvar' }), reg ? botao('Retirar da lista', () => { sel = null; tentar(() => store.apagar('peixes', reg.id), 'Retirado.'); }) : null);
+    f.onsubmit = e => { e.preventDefault(); if (!nome.value.trim() || !num(normal.value)) return alerta('Preencha o nome e o preço normal.'); if (semAcento(nome.value) === 'sortidos') return alerta('Sortidos já tem botão próprio na venda.'); const id = sel.id; sel = null; tentar(() => store.gravar('peixes', id, { nome: nome.value.trim(), normal: num(normal.value), promo: num(promo.value), foto: fotoNova === undefined ? (fotoOk(reg?.foto) ? reg.foto : '') : fotoNova }), 'Peixe salvo.'); };
   }
   const d = h('details', { className: 'card', id: 'cad', open: cadAberto || !D.peixes.length }, h('summary', { textContent: 'Adicionar cultura e preços' }), grade, f);
   d.ontoggle = () => cadAberto = d.open;
@@ -380,10 +399,11 @@ function cardDevedor(p) {
   const partes = [h('h2', { textContent: p.nome }), h('div', { className: 'big out', textContent: R(p.total) }), p.compras.map(x => linha(x.peixe || 'Venda', curto(x.data) + (falta(x) < x.valor ? ' · de ' + R(x.valor) : ''), R(falta(x))))];
   if (campo()) {
     const [lv, valor] = campoTxt('Pagou só uma parte (R$)', { inputMode: 'decimal' });
-    const pagar = v => tentar(() => receber(p.compras, v), 'Recebido. Entra no acerto desta semana.');
+    const [lfm, fm] = escolha('Recebeu em', [['dinheiro', 'Dinheiro'], ['pix', 'Pix']]);
+    const pagar = v => tentar(() => receber(p.compras, v, fm.value), 'Recebido. Entra no acerto desta semana.');
     const f = h('form', {}, lv, h('button', { textContent: 'Receber esse valor' }));
     f.onsubmit = e => { e.preventDefault(); const v = cent(num(valor.value)); if (!v || v > p.total) return alerta('Digite um valor até ' + R(p.total) + '.'); pagar(v); };
-    partes.push(botao('PG (pagou tudo)', () => pagar(p.total), { className: 'p' }), f);
+    partes.push(lfm, botao('PG (pagou tudo)', () => pagar(p.total), { className: 'p' }), f);
   }
   return card(...partes);
 }
@@ -426,7 +446,7 @@ function exportarBackup() {
   desenhar(true);
 }
 function telaPainel() {
-  const todos = itens(), m = todos.filter(x => x.data.startsWith(hoje().slice(0, 7))), e = soma(m.filter(venda)), s = soma(m.filter(x => !venda(x)));
+  const todos = itens(), m = rateio(todos).filter(x => x.data.startsWith(hoje().slice(0, 7))), e = soma(m.filter(venda)), s = soma(m.filter(x => !venda(x)));
   const fiado = devedores(todos), semana = entre(todos, ini, mais(ini, 6)).sort((a, b) => b.data.localeCompare(a.data));
   const reab = D.dias.filter(d => d.reaberto && d.id >= ini && d.id <= mais(ini, 6));
   const lembrete = dt(hoje()).getUTCDay() === 0 && ultimoBackup() !== hoje() ? card(h('div', { textContent: 'Domingo: guarde o backup da semana.' }), botao('Exportar backup agora', exportarBackup, { className: 'p' })) : null;
@@ -456,7 +476,7 @@ function graficos(F, v, g) {
     card(h('h2', { textContent: 'Lucro' }), legenda(['Lucro', 'var(--in)'], ['Prejuízo', 'var(--out)']), grafico(rot, [{ n: 'Lucro', v: l, cor: 'var(--acc)', corPonto: x => x < 0 ? 'var(--out)' : 'var(--in)' }]))];
 }
 function telaRelatorios() {
-  const F = faixa(), a = entre(itens(), F.i, F.f), v = a.filter(venda), g = a.filter(x => !venda(x)), lucro = cent(soma(v) - soma(g));
+  const F = faixa(), a = entre(rateio(itens()), F.i, F.f), v = a.filter(venda), g = a.filter(x => !venda(x)), lucro = cent(soma(v) - soma(g));
   const por = (arr, chave) => Object.entries(arr.reduce((o, x) => ((o[chave(x)] ||= []).push(x), o), {}));
   return [h('div', { className: 'row' }, [['semana', 'Semanal'], ['mes', 'Mensal'], ['semestre', 'Semestral'], ['ano', 'Anual']].map(([k, t]) => botao(t, () => { periodo = k; ref = hoje(); desenhar(); }, { ariaPressed: String(periodo === k) }))),
     h('div', { className: 'nav' }, botao('‹', () => { ref = F.passo(-1); desenhar(); }, { ariaLabel: 'Anterior' }), h('strong', { textContent: F.t }), botao('›', () => { ref = F.passo(1); desenhar(); }, { ariaLabel: 'Próximo' })),
