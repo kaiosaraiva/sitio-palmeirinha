@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.8.1';
+const VERSAO = '1.8.3';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -183,16 +183,17 @@ const estado = d => D.estados.find(x => x.id === d)?.status || 'novo';
 // O acerto usa só dinheiro que entrou ou saiu (pagoEm). Fiado fica de fora até ser pago.
 function acerto(i) {
   const pagos = entre(eventosPagos(itens()), i, mais(i, 6), 'pagoEm'), vs = pagos.filter(venda), v = soma(vs), g = soma(pagos.filter(x => !venda(x)));
-  return { v, g, r: cent(v - g), din: soma(vs.filter(x => x.forma === 'dinheiro')), pix: soma(vs.filter(x => x.forma === 'pix')), sf: soma(vs.filter(x => !FORMA[x.forma])) };
+  return { v, g, r: cent(v - g), ent: cent(soma(vs.filter(x => x.forma !== 'pix')) - g), din: soma(vs.filter(x => x.forma === 'dinheiro')), pix: soma(vs.filter(x => x.forma === 'pix')), sf: soma(vs.filter(x => !FORMA[x.forma])) };
 }
 function cardAcerto() {
-  const { v, g, r, din, pix, sf } = acerto(ini), todos = itens(), ev = eventosPagos(todos), fim = mais(ini, 6);
-  const quem = r > 0 ? 'Campo repassa para Gestão' : r < 0 ? 'Gestão cobre o prejuízo' : 'Ninguém repassa nada';
+  const { v, g, r, ent, din, pix, sf } = acerto(ini), todos = itens(), ev = eventosPagos(todos), fim = mais(ini, 6);
+  const quem = ent > 0 ? 'Campo entrega para Gestão' : ent < 0 ? 'Gestão cobre a diferença' : 'Ninguém entrega nada';
   const c = card(h('h2', { textContent: 'Acerto · ' + curto(ini) + ' a ' + curto(fim) }),
     linha('Vendas recebidas', null, h('b', { className: 'in', textContent: R(v) })),
-    linha('Em dinheiro', null, h('b', { textContent: R(din) })), linha('No Pix', null, h('b', { textContent: R(pix) })), sf ? linha('Sem forma informada', 'lançamentos antigos', h('b', { textContent: R(sf) })) : null,
+    linha('Em dinheiro', null, h('b', { textContent: R(din) })), linha('No Pix', null, h('b', { textContent: R(pix) })), sf ? linha('Sem forma informada', null, h('b', { textContent: R(sf) })) : null,
     linha('Gastos pagos', null, h('b', { className: 'out', textContent: R(g) })),
-    h('div', { className: 'mut', textContent: quem }), h('div', { className: 'big ' + (r < 0 ? 'out' : 'in'), textContent: R(Math.abs(r)) }),
+    linha('Lucro da semana', null, h('b', { className: r < 0 ? 'out' : 'in', textContent: R(r) })),
+    h('div', { className: 'mut', textContent: 'Valor a ser acertado em dinheiro' }), h('div', { className: 'big ' + (ent < 0 ? 'out' : 'in'), textContent: R(ent) }),
     tabela(['Dia', 'Recebido', 'Pago'], DS.map((n, k) => { const d = mais(ini, k), p = ev.filter(x => x.pagoEm === d); return [n + ' ' + curto(d), R(soma(p.filter(venda))), R(soma(p.filter(x => !venda(x))))]; })),
     linha('Sortidos vendidos na semana', null, h('b', { textContent: R(soma(entre(todos, ini, fim).filter(x => x.peixe === 'Sortidos'))) })),
     linha('Fiado a receber (fora do acerto)', null, h('b', { textContent: R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))) })));
@@ -202,23 +203,23 @@ function cardAcerto() {
   if (feito) {
     c.classList.add('aviso');
     c.append(h('div', { className: 'selo', textContent: '✓ Acerto feito em ' + br(feito.data) + ' · ' + R(Math.abs(feito.valor)) }));
-    if (cent(r - feito.valor)) c.append(h('div', { className: 'out', textContent: 'Os valores mudaram depois do acerto. Diferença: ' + R(Math.abs(cent(r - feito.valor))) + (r > feito.valor ? ' a repassar para Gestão.' : ' a devolver para Campo.') }));
+    if (cent(ent - feito.valor)) c.append(h('div', { className: 'out', textContent: 'Os valores mudaram depois do acerto. Diferença: ' + R(Math.abs(cent(ent - feito.valor))) + (ent > feito.valor ? ' a entregar para Gestão.' : ' a devolver para Campo.') }));
   }
   if (!campo()) {
     let ok = false;
     const b = botao(feito ? 'Desfazer acerto' : 'Marcar acerto feito', () => {
-      if (!ok) { ok = true; b.textContent = feito ? 'Confirmar: desfazer' : abertos.length ? 'Há dia em correção. Marcar mesmo assim?' : 'Confirmar ' + R(Math.abs(r)); return; }
-      tentar(() => feito ? store.apagar('acertos', ini) : store.gravar('acertos', ini, { data: hoje(), valor: r, vendas: v, gastos: g, dinheiro: din, pix, por: eu.nome }), feito ? 'Acerto desfeito.' : 'Acerto registrado.');
+      if (!ok) { ok = true; b.textContent = feito ? 'Confirmar: desfazer' : abertos.length ? 'Há dia em correção. Marcar mesmo assim?' : 'Confirmar ' + R(ent); return; }
+      tentar(() => feito ? store.apagar('acertos', ini) : store.gravar('acertos', ini, { data: hoje(), valor: ent, lucro: r, vendas: v, gastos: g, dinheiro: din, pix, por: eu.nome }), feito ? 'Acerto desfeito.' : 'Acerto registrado.');
     }, { className: feito ? '' : 'p' });
     c.append(b);
   }
-  const msg = ['*Sítio Palmeirinha*', 'Acerto de ' + curto(ini) + ' a ' + curto(fim), 'Vendas recebidas: ' + R(v), '  Em dinheiro: ' + R(din), '  No Pix: ' + R(pix), sf ? '  Sem forma informada: ' + R(sf) : '', 'Gastos pagos: ' + R(g), quem + ': ' + R(Math.abs(r)), 'Fiado a receber: ' + R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))), feito ? 'Acerto feito em ' + br(feito.data) : '', abertos.length ? 'Atenção: há dia ainda aberto ou em correção.' : ''].filter(Boolean).join('\n');
+  const msg = ['*Sítio Palmeirinha*', 'Acerto de ' + curto(ini) + ' a ' + curto(fim), 'Vendas recebidas: ' + R(v), '  Em dinheiro: ' + R(din), '  No Pix: ' + R(pix), sf ? '  Sem forma informada: ' + R(sf) : '', 'Gastos pagos: ' + R(g), 'Lucro da semana: ' + R(r), 'Valor a ser acertado em dinheiro: ' + R(ent), 'Fiado a receber: ' + R(cent(devedores(todos).reduce((s, p) => s + p.total, 0))), feito ? 'Acerto feito em ' + br(feito.data) : '', abertos.length ? 'Atenção: há dia ainda aberto ou em correção.' : ''].filter(Boolean).join('\n');
   c.append(h('a', { className: 'botao', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', textContent: 'Mandar pelo WhatsApp' }));
   return c;
 }
 function cardHistorico() {
   const l = [...D.acertos].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 26);
-  return card(h('h2', { textContent: 'Acertos feitos' }), l.length ? l.map(x => linha(curto(x.id) + ' a ' + curto(mais(x.id, 6)), (x.valor < 0 ? 'Gestão cobriu' : 'Campo repassou') + ' · em ' + br(x.data), h('b', { textContent: R(Math.abs(x.valor)) }))) : h('div', { className: 'mut', textContent: 'Nenhum acerto marcado ainda.' }));
+  return card(h('h2', { textContent: 'Acertos feitos' }), l.length ? l.map(x => linha(curto(x.id) + ' a ' + curto(mais(x.id, 6)), (x.valor < 0 ? 'Gestão cobriu' : 'Campo entregou') + ' · em ' + br(x.data), h('b', { textContent: R(Math.abs(x.valor)) }))) : h('div', { className: 'mut', textContent: 'Nenhum acerto marcado ainda.' }));
 }
 const semanaNav = () => h('div', { className: 'nav' }, botao('‹', () => muda(-7), { ariaLabel: 'Semana anterior' }), h('strong', { textContent: curto(ini) + ' a ' + curto(mais(ini, 6)) }), botao('›', () => muda(7), { ariaLabel: 'Próxima semana' }));
 function muda(n) { ini = mais(ini, n); dia = hoje() >= ini && hoje() <= mais(ini, 6) ? hoje() : ini; desenhar(); }
