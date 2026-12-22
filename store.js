@@ -28,6 +28,7 @@ function local() {
       if (x.perfil === 'gestao') { if (ativo && db.cfg.gestao.length >= 3) throw new Error('limite'); db.cfg.gestao = db.cfg.gestao.filter(i => i !== x.id); if (ativo) db.cfg.gestao.push(x.id); }
       db.usuarios[x.id].ativo = ativo; salvar();
     },
+    async permitirApagarDia(x, v) { db.usuarios[x.id].apagaDia = v; salvar(); },
     async remover(x) { delete db.usuarios[x.id]; salvar(); },
     async conferirSenha(senha) { if (db.usuarios[atual].senha !== senha) throw new Error('senha'); },
     async trocarSenha(velha, nova) { if (db.usuarios[atual].senha !== velha) throw new Error('senha'); db.usuarios[atual].senha = nova; salvar(); },
@@ -107,6 +108,7 @@ async function nuvem() {
       }
       b.update(ref('usuarios', x.id), { ativo }); await b.commit();
     },
+    async permitirApagarDia(x, v) { await F.updateDoc(ref('usuarios', x.id), { apagaDia: v }); },
     async remover(x) { await F.deleteDoc(ref('usuarios', x.id)); },
     async conferirSenha(senha) { await Au.reauthenticateWithCredential(auth.currentUser, Au.EmailAuthProvider.credential(auth.currentUser.email, senha)); },
     async trocarSenha(velha, nova) { await Au.reauthenticateWithCredential(auth.currentUser, Au.EmailAuthProvider.credential(auth.currentUser.email, velha)); await Au.updatePassword(auth.currentUser, nova); },

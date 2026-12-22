@@ -1,5 +1,5 @@
 import { criarStore, teste, limparUsuario } from './store.js';
-const VERSAO = '1.8.3';
+const VERSAO = '1.8.4';
 const main = document.querySelector('main'), header = document.querySelector('header'), nav = document.querySelector('nav');
 
 /* ---------- utilidades ---------- */
@@ -301,7 +301,24 @@ function telaDia() {
   out.push(card(h('h2', { textContent: 'Lançamentos do dia' }), linha('Sortidos do dia', null, h('b', { textContent: R(soma(doDia.filter(x => x.peixe === 'Sortidos'))) })), doDia.length ? doDia.map(x => itemLanc(x, true)) : h('div', { className: 'mut', textContent: 'Nenhum lançamento.' })));
   const pend = D.lancamentos.filter(x => !venda(x) && !x.pagoEm && x.data !== dia);
   if (pend.length) out.push(card(h('h2', { textContent: 'Gastos pendentes de outros dias' }), pend.map(x => itemLanc(x, true))));
+  if (eu.apagaDia && st !== 'novo') out.push(cardApagarDia());
   return out;
+}
+let apagandoDia = null;
+function cardApagarDia() {
+  if (apagandoDia !== dia) return card(botao('Apagar este dia', () => { apagandoDia = dia; desenhar(true); }));
+  const doDia = D.lancamentos.filter(x => x.data === dia), [ls, senha] = campoTxt('Sua senha, para confirmar', { id: 'ads', type: 'password' });
+  const f = h('form', { id: 'fapdia', className: 'aviso' }, h('h2', { textContent: 'Apagar ' + br(dia) }),
+    doDia.length ? [h('div', { className: 'out', textContent: doDia.length + (doDia.length === 1 ? ' lançamento' : ' lançamentos') + ' (vendas ' + R(soma(doDia.filter(venda))) + ', gastos ' + R(soma(doDia.filter(x => !venda(x)))) + ') serão apagados. Não tem como desfazer.' }), ls] : h('div', { textContent: 'Dia sem lançamentos.' }),
+    h('button', { className: 'p', textContent: 'Apagar dia' }), botao('Cancelar', () => { apagandoDia = null; desenhar(true); }));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (doDia.length) { try { await store.conferirSenha(senha.value); } catch { return alerta('Senha incorreta ou sem internet.'); } }
+    const d = dia;
+    await tentar(async () => { for (const x of doDia) await store.apagar('lancamentos', x.id); await store.apagar('dias', d); await store.apagar('estados', d); }, 'Dia apagado.');
+    apagandoDia = null; desenhar(true);
+  };
+  return f;
 }
 const situacao = () => escolha('Situação', [['1', 'Pago'], ['0', 'Pendente (fiado)']]);
 async function lancar(form, dados) {
@@ -680,7 +697,7 @@ function telaAjustes() {
       try { await store.trocarSenha(s0.value, s1.value); fs.reset(); alerta('Senha trocada ✅'); } catch { alerta('Senha atual incorreta, ou sem internet.'); } };
     out.push(fs); }
   out.push(card(h('h2', { textContent: 'Dados' }), ultimoBackup() ? h('div', { className: 'mut', textContent: 'Último backup: ' + br(ultimoBackup()) }) : null, botao('Exportar backup', exportarBackup)));
-  if (D.usuarios) out.push(cardUsuarios());
+  if (D.usuarios) out.push(cardUsuarios(), cardApagaDia());
   out.push(card(h('h2', { textContent: 'Versão ' + VERSAO }), botao('Procurar atualização', async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update().catch(() => {}); if (!r?.waiting && !r?.installing) alerta('Você já está na versão mais recente.'); })));
   return out;
 }
@@ -714,6 +731,10 @@ function cardApagar(u) {
     desenhar(true);
   };
   return f;
+}
+function cardApagaDia() {
+  const l = D.usuarios.filter(x => x.perfil === 'campo' && x.ativo);
+  return card(h('h2', { textContent: 'Quem pode apagar dia' }), l.length ? l.map(x => linha(x.nome, x.usuario, botao(x.apagaDia ? 'Pode' : 'Não pode', () => tentar(() => store.permitirApagarDia(x, !x.apagaDia), x.apagaDia ? 'Removido.' : 'Liberado. Feche e abra o app dessa conta.'), { ariaPressed: String(!!x.apagaDia) }))) : h('div', { className: 'mut', textContent: 'Nenhuma conta de Campo.' }));
 }
 function cardUsuarios() {
   const [ln, nome] = campoTxt('Nome', { id: 'un', maxLength: 40 }), [lu, user] = campoTxt('Usuário', { id: 'uu', autocapitalize: 'off', maxLength: 30 }), [ls, senha] = campoTxt('Senha (6 ou mais)', { id: 'us', minLength: 6 }), [lp, perfil] = escolha('Perfil', [['campo', 'Campo'], ['gestao', 'Gestão']]);
